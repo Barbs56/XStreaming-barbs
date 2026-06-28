@@ -114,7 +114,7 @@ export default {
     'Display settings': 'Ajustes de pantalla',
     'Set parameters such as screen clarity and saturation': 'Configura nitidez y saturación.',
     'Display settings is not working in native render engine.': 'Los ajustes de pantalla no funcionan en modo nativo.',
-    'Override native Xbox gamepad support': 'Sobrescribir soporte nativo de Xbox',
+    'USB controller override': 'Sobrescribir soporte nativo de Xbox',
     bind_usb_device_description: 'Permitir que XStreaming controle mandos USB.',
     bind_usb_device_tips: 'Solo para mandos conectados por cable OTG.',
     'Power on when streaming': 'Encender al transmitir',

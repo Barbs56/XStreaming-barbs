@@ -8,6 +8,8 @@ const initialState = {
   redirect: {},
   profile: {},
   stars: [],
+  usbConnected: false,
+  usbController: '',
 };
 
 const reducer = (state = initialState, action: any) => {
@@ -26,6 +28,12 @@ const reducer = (state = initialState, action: any) => {
       return {...state, isLogined: action.payload};
     case 'SET_STARS':
       return {...state, stars: action.payload};
+    case 'SET_USB_STATE':
+      return {
+        ...state,
+        usbConnected: action.payload.connected,
+        usbController: action.payload.controller,
+      };
     default:
       return state;
   }

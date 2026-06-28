@@ -23,8 +23,24 @@ public class UsbRumbleManager extends ReactContextBaseJavaModule {
     private static boolean hasValidUsbDevice = false;
     private static String usbController = "";
 
+    // Held statically so the static setters below can emit events without a bridge call.
+    private static ReactApplicationContext staticReactContext;
+
     public UsbRumbleManager(ReactApplicationContext reactContext) {
         super(reactContext);
+        staticReactContext = reactContext;
+    }
+
+    private static void emitUsbStateChanged() {
+        if (staticReactContext == null) {
+            return;
+        }
+        WritableMap params = Arguments.createMap();
+        params.putBoolean("connected", hasValidUsbDevice);
+        params.putString("controller", usbController);
+        staticReactContext
+                .getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter.class)
+                .emit("onUsbStateChanged", params);
     }
     @Override
     public void initialize() {}
@@ -45,6 +61,7 @@ public class UsbRumbleManager extends ReactContextBaseJavaModule {
 
     public static void setHasValidUsbDevice(boolean value) {
         hasValidUsbDevice = value;
+        emitUsbStateChanged();
     }
 
     @ReactMethod
@@ -54,6 +71,7 @@ public class UsbRumbleManager extends ReactContextBaseJavaModule {
 
     public static void setUsbController(String value) {
         usbController = value;
+        emitUsbStateChanged();
     }
 
     @ReactMethod
@@ -61,6 +79,20 @@ public class UsbRumbleManager extends ReactContextBaseJavaModule {
         promise.resolve(usbController);
     }
 
+
+    /**
+     * Release all active USB controller claims and immediately re-enumerate
+     * attached devices using the current bind_usb_device setting.
+     * Called from JS when the override toggle changes while a controller is
+     * already plugged in — avoids requiring a physical replug.
+     */
+    @ReactMethod
+    public void restartUsbDriver() {
+        MainActivity mainActivity = (MainActivity) getCurrentActivity();
+        if (mainActivity != null) {
+            mainActivity.restartUsbDriver();
+        }
+    }
 
     @ReactMethod
     private void rumble(int lowFreqMotor, int highFreqMotor) {

@@ -163,12 +163,12 @@ export default {
       'Set parameters such as screen clarity and saturation',
     'Display settings is not working in native render engine.':
       'Display settings do not work with the native rendering engine.',
-    'Override native Xbox gamepad support':
-      'Override native Xbox gamepad support',
+    'DualSense direct USB control':
+      'DualSense direct USB control',
     bind_usb_device_description:
-      'Force the XStreaming USB driver to take over all supported Xbox/DualSense controllers.',
+      'Enables direct USB control for DualSense controllers. Xbox and XInput controllers are always claimed directly — this setting has no effect on them.',
     bind_usb_device_tips:
-      'This setting only works for wired (OTG) controllers that support XInput or DualSense.',
+      'DualSense only.',
     'Power on when streaming': 'Power on when streaming',
     power_on_description:
       'Choose whether to power on the console when streaming starts. By default, the console may stream from sleep without turning on the power light. Enabling this may wake the display.',
@@ -382,6 +382,8 @@ export default {
       'Used with audio rumble. The controller vibrates when audio exceeds this threshold.',
     'Polling rate': 'Polling rate',
     'Modify controller response rate': 'Modify controller response rate',
+    polling_rate_description:
+      'Controls how often controller state is sent to the stream. Only applies to the native Android input path (unclaimed controllers). Has no effect on XInput controllers or DualSense when direct USB control is enabled — those paths send on every hardware packet instead.',
     'Connecting...': 'Connecting...',
     'Disconnecting...': 'Disconnecting...',
     'Configuration obtained successfully, initiating offer...':

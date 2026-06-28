@@ -145,7 +145,7 @@ export default {
       '設置畫面清晰度、飽和度等參數',
     'Display settings is not working in native render engine.':
       'Native渲染引擎下无法设置画面',
-    'Override native Xbox gamepad support': '覆寫原生 Xbox 手把支援',
+    'USB controller override': '覆寫原生 Xbox 手把支援',
     bind_usb_device_description:
       '強制 XStreaming 的 USB 驅動接管所有受支援的 Xbox/DualSense 手柄',
     bind_usb_device_tips:

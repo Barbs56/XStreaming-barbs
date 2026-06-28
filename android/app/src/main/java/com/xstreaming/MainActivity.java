@@ -655,21 +655,29 @@ public class MainActivity extends ReactActivity implements UsbDriverService.UsbD
 
   private boolean connectedToUsbDriverService = false;
   private ControllerHandler controllerHandler;
+  private UsbDriverService.UsbDriverBinder usbDriverBinder;
   private final ServiceConnection usbDriverServiceConnection = new ServiceConnection() {
     @Override
     public void onServiceConnected(ComponentName componentName, IBinder iBinder) {
-      UsbDriverService.UsbDriverBinder binder = (UsbDriverService.UsbDriverBinder) iBinder;
-      binder.setListener(controllerHandler);
-      binder.setStateListener(MainActivity.this);
-      binder.start();
+      usbDriverBinder = (UsbDriverService.UsbDriverBinder) iBinder;
+      usbDriverBinder.setListener(controllerHandler);
+      usbDriverBinder.setStateListener(MainActivity.this);
+      usbDriverBinder.start();
       connectedToUsbDriverService = true;
     }
 
     @Override
     public void onServiceDisconnected(ComponentName componentName) {
       connectedToUsbDriverService = false;
+      usbDriverBinder = null;
     }
   };
+
+  public void restartUsbDriver() {
+    if (usbDriverBinder != null) {
+      usbDriverBinder.restart();
+    }
+  }
 
   @Override
   public void onUsbPermissionPromptStarting() {

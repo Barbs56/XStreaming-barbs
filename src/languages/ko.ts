@@ -143,7 +143,7 @@ export default {
       '화면 선명도 및 채도 설정',
     'Display settings is not working in native render engine.':
       '네이티브 엔진에서는 작동하지 않습니다.',
-    'Override native Xbox gamepad support': '네이티브 패드 지원 오버라이드',
+    'USB controller override': '네이티브 패드 지원 오버라이드',
     bind_usb_device_description: 'USB 컨트롤러를 직접 제어하도록 설정합니다.',
     bind_usb_device_tips: '유선 연결 컨트롤러 전용입니다.',
     'Power on when streaming': '스트리밍 시 전원 켜기',

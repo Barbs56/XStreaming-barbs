@@ -134,6 +134,17 @@ public class UsbDriverService extends Service implements UsbDriverListener {
         public void stop() {
             UsbDriverService.this.stop();
         }
+
+        /**
+         * Release all active controller claims then re-enumerate attached USB devices
+         * using the current bind_usb_device setting.  Called when the user toggles
+         * the override setting while a controller is already plugged in, so the claim
+         * state updates immediately without requiring a physical replug.
+         */
+        public void restart() {
+            UsbDriverService.this.stop();
+            UsbDriverService.this.start();
+        }
     }
 
     private void handleUsbDeviceState(UsbDevice device) {
@@ -293,11 +304,18 @@ public class UsbDriverService extends Service implements UsbDriverListener {
 
     public static boolean shouldClaimDevice(UsbDevice device, boolean claimAllAvailable) {
         Log.d("UsbDriverService", "UsbDevice info: " + device.toString());
-        return ((!kernelSupportsXboxOne() || !isRecognizedInputDevice(device) || claimAllAvailable) && XboxOneController.canClaimDevice(device)) ||
-                ((!isRecognizedInputDevice(device) || claimAllAvailable) && Xbox360Controller.canClaimDevice(device)) ||
-                // We must not call isRecognizedInputDevice() because wireless controllers don't share the same product ID as the dongle
+        // [BARBS] XInput interfaces (XboxOne, Xbox360) are always claimed when the interface
+        // exists on the device.  Android may also see these devices via their HID interface,
+        // but Android NEVER uses the XInput interface — so claiming XInput does not conflict
+        // with Android's HID claim.  isRecognizedInputDevice() returning true only means
+        // Android has the HID interface; it says nothing about XInput availability.
+        // DualSense is the only controller where the toggle matters: Android's HID path
+        // fully works for DS, so we only claim it when the user explicitly enables override.
+        return XboxOneController.canClaimDevice(device) ||
+                Xbox360Controller.canClaimDevice(device) ||
+                // Wireless dongle: keep kernel check — LED driver detection still relevant
                 ((!kernelSupportsXbox360W() || claimAllAvailable) && Xbox360WirelessDongle.canClaimDevice(device)) ||
-                (DualSenseController.canClaimDevice((device)) && claimAllAvailable);
+                (DualSenseController.canClaimDevice(device) && claimAllAvailable);
     }
 
     @SuppressLint("UnspecifiedRegisterReceiverFlag")

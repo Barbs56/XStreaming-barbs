@@ -199,6 +199,9 @@ export function NativeStreamScreenBase({
   const [connectState, setConnectState] = React.useState('');
   const [performance, setPerformance] = React.useState<any>({});
   const [showPerformance, setShowPerformance] = React.useState(false);
+  const inputCountRef = React.useRef(0);
+  const [inputRate, setInputRate] = React.useState(0);
+  const [inputOptimal, setInputOptimal] = React.useState(0);
   const [messageSending, setMessageSending] = React.useState(false);
   const [showGamepadEditor, setShowGamepadEditor] = React.useState(false);
   const [editorProfile, setEditorProfile] = React.useState('');
@@ -754,12 +757,16 @@ export function NativeStreamScreenBase({
           gpState.LeftThumbYAxis = normaliseAxis(leftStickY);
           gpState.RightThumbXAxis = normaliseAxis(rightStickX);
           gpState.RightThumbYAxis = normaliseAxis(rightStickY);
+
+          // Send immediately on every USB packet — rate is hardware-driven, not
+          // timer-driven.  The polling_rate setting does not apply to this path.
+          if (webrtcClient) {
+            webrtcClient.setGamepadState(gpState);
+            inputCountRef.current++;
+          }
         },
       );
-
-      timer.current = setInterval(() => {
-        webrtcClient && webrtcClient.setGamepadState(gpState);
-      }, 1000 / _settings.polling_rate);
+      // No setInterval here — USB path is event-driven (see onGamepadReport above).
     } else {
       log.info(isSdlKernel ? 'Entry SDL gamepad mode' : 'Entry normal mode');
       if (isSdlKernel) {
@@ -977,13 +984,17 @@ export function NativeStreamScreenBase({
         },
       );
 
-      // Send gamepad state to webrtc
+      // Native Android InputDevice path — timer is REQUIRED here.
+      // Android fires input events only on change; without this interval a held
+      // stick position stops being sent the moment it stops moving, causing the
+      // cloud server to snap it back to centre.  polling_rate controls this rate.
       timer.current = setInterval(() => {
         if (webrtcClient) {
           if (_settings.coop && coopGpStates) {
             webrtcClient.setGamepadState(coopGpStates);
           } else {
             webrtcClient.setGamepadState(gpState);
+            inputCountRef.current++;
           }
         }
       }, 1000 / _settings.polling_rate);
@@ -1787,8 +1798,17 @@ export function NativeStreamScreenBase({
         .getStreamState()
         .then(res => {
           setPerformance(res);
+          // Parse RTT — may be a number or a string like "20" or "20ms"
+          const rtt = parseFloat(String(res?.rtt));
+          if (rtt > 0) {
+            const oneWay = rtt / 2;
+            setInputOptimal(Math.round((1000 / oneWay) * 2));
+          }
         })
         .catch(() => {});
+      // Sample input sends per second alongside WebRTC stats
+      setInputRate(inputCountRef.current);
+      inputCountRef.current = 0;
     };
 
     updatePerformance();
@@ -2368,6 +2388,8 @@ export function NativeStreamScreenBase({
         <PerfPanel
           performance={performance}
           streamType={route.params?.streamType}
+          inputRate={inputRate}
+          inputOptimal={inputOptimal}
         />
       );
     } else {

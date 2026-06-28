@@ -146,7 +146,7 @@ export default {
       'Definir parâmetros como nitidez e saturação',
     'Display settings is not working in native render engine.':
       'As configurações de imagem não funcionam com o motor de renderização nativo.',
-    'Override native Xbox gamepad support':
+    'USB controller override':
       'Substituir suporte nativo ao controle Xbox',
     bind_usb_device_description:
       'Forçar o driver USB do XStreaming a assumir todos os controles Xbox/DualSense suportados.',

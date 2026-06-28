@@ -104,7 +104,7 @@ function SettingsScreen({navigation}) {
     } else if (id === 'maping') {
       const settings = getSettings();
       const hasValidUsbDevice = await UsbRumbleManager.getHasValidUsbDevice();
-      const isUsbMode = settings.bind_usb_device && hasValidUsbDevice;
+      const isUsbMode = hasValidUsbDevice;
       if (isUsbMode) {
         Alert.alert(
           t(

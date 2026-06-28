@@ -3,6 +3,7 @@ import {
   Alert,
   DeviceEventEmitter,
   Linking,
+  NativeEventEmitter,
   useColorScheme,
   NativeModules,
   StyleSheet,
@@ -28,7 +29,7 @@ import {
 } from '@react-navigation/native';
 
 import merge from 'deepmerge';
-import {Provider} from 'react-redux';
+import {Provider, useDispatch} from 'react-redux';
 import store from './store';
 import {getSettings, saveSettings} from './store/settingStore';
 import {saveServerData} from './store/serverStore';
@@ -75,6 +76,7 @@ import {
   normalizeHexColor,
 } from './utils/themeColor';
 import XboxSymbolBackground from './components/XboxSymbolBackground';
+import UsbStatusBadge from './components/UsbStatusBadge';
 
 import {useTranslation} from 'react-i18next';
 
@@ -170,12 +172,57 @@ const HistoryBackgroundScreen = withPageBackground(HistoryScreen);
 const ServerBackgroundScreen = withPageBackground(ServerScreen);
 const SearchBackgroundScreen = withPageBackground(SearchScreen);
 
+/**
+ * Listens to onUsbStateChanged events from UsbRumbleManager and keeps Redux
+ * in sync.  Must be rendered inside <Provider> so useDispatch works.
+ */
+const UsbEventBridge: React.FC = () => {
+  const dispatch = useDispatch();
+
+  React.useEffect(() => {
+    // Hydrate current state (device may already be attached when JS starts).
+    UsbRumbleManager?.getHasValidUsbDevice?.()
+      .then((connected: boolean) => {
+        UsbRumbleManager?.getUsbController?.()
+          .then((controller: string) => {
+            dispatch({
+              type: 'SET_USB_STATE',
+              payload: {connected: !!connected, controller: controller ?? ''},
+            });
+          })
+          .catch(() => {});
+      })
+      .catch(() => {});
+
+    const sub = DeviceEventEmitter.addListener(
+      'onUsbStateChanged',
+      (event: any) => {
+        dispatch({
+          type: 'SET_USB_STATE',
+          payload: {
+            connected: !!event?.connected,
+            controller: event?.controller ?? '',
+          },
+        });
+      },
+    );
+
+    return () => sub.remove();
+  }, [dispatch]);
+
+  return null;
+};
+
 function App() {
   const {t} = useTranslation();
   const colorScheme = useColorScheme();
   const settings = getSettings();
   const deviceInfos = FullScreenManager.getDeviceInfos();
   const updateCheckedRef = React.useRef(false);
+  const navigationRef = React.useRef<any>(null);
+  const [isStreamScreen, setIsStreamScreen] = React.useState(false);
+
+  const STREAM_SCREENS = ['NativeStream', 'NativePortraitStream', 'Stream'];
   const [updateProgressVisible, setUpdateProgressVisible] =
     React.useState(false);
   const [updateProgress, setUpdateProgress] = React.useState({
@@ -285,9 +332,17 @@ function App() {
     });
   }, [settings.check_update, t]);
 
+  const usbBindMountedRef = React.useRef(false);
   React.useEffect(() => {
     if (settings.bind_usb_device !== undefined) {
       UsbRumbleManager.setBindUsbDevice(settings.bind_usb_device);
+      // Skip the initial mount — the service start() in onServiceConnected already
+      // enumerates attached devices.  Only restart on genuine user-driven changes.
+      if (usbBindMountedRef.current) {
+        UsbRumbleManager.restartUsbDriver();
+      } else {
+        usbBindMountedRef.current = true;
+      }
     }
   }, [settings.bind_usb_device]);
 
@@ -368,8 +423,15 @@ function App() {
   return (
     <>
       <Provider store={store}>
+        <UsbEventBridge />
         <PaperProvider theme={paperTheme}>
-          <NavigationContainer theme={navigationTheme}>
+          <NavigationContainer
+            theme={navigationTheme}
+            ref={navigationRef}
+            onStateChange={() => {
+              const route = navigationRef.current?.getCurrentRoute();
+              setIsStreamScreen(STREAM_SCREENS.includes(route?.name ?? ''));
+            }}>
             <RootStack.Navigator>
               <RootStack.Group>
                 <RootStack.Screen
@@ -537,6 +599,12 @@ function App() {
               </RootStack.Group>
             </RootStack.Navigator>
           </NavigationContainer>
+          {/* Global top-center USB status overlay — menus only, hidden during stream */}
+          {!isStreamScreen && (
+            <View style={styles.usbOverlay} pointerEvents="none">
+              <UsbStatusBadge />
+            </View>
+          )}
           <Portal>
             <Dialog
               visible={updateProgressVisible}
@@ -583,6 +651,15 @@ const styles = StyleSheet.create({
   },
   updateProgressText: {
     marginBottom: 12,
+  },
+  usbOverlay: {
+    position: 'absolute',
+    top: 12,
+    left: 0,
+    right: 0,
+    alignItems: 'center',
+    zIndex: 9999,
+    pointerEvents: 'none',
   },
 });
 

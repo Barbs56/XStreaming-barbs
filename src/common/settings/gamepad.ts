@@ -37,7 +37,7 @@ const gamepad = [
     name: 'polling_rate',
     type: 'radio',
     title: t('Polling rate'),
-    description: t('Modify controller response rate'),
+    description: t('polling_rate_description'),
     data: [
       {value: 250, text: '250HZ'},
       {value: 83.33, text: '83.33HZ'},
@@ -91,7 +91,7 @@ ${t('Webview: Use Chromium kernal to vibrate')}`,
   {
     name: 'bind_usb_device',
     type: 'radio',
-    title: t('Override native Xbox gamepad support'),
+    title: t('DualSense direct USB control'),
     description: t('bind_usb_device_description'),
     tips: t('bind_usb_device_tips'),
     data: [

@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    USB device filter for persistent per-device permission grants.
+    Android matches any attached USB device against this list; if matched,
+    the OS grants the app permission automatically without a runtime dialog.
+
+    vendor-id values must be decimal (Android requirement):
+      1118  = 0x045E  Microsoft (Xbox controllers)
+      5426  = 0x1532  Razer (Kishi, Wolverine, etc.)
+      1356  = 0x054C  Sony (DualSense, DualShock 4)
+      3727  = 0x0E8F  Gamesir
+      9414  = 0x24C6  PowerA (licensed Xbox accessories)
+
+    class="3" is HID — covers most standard HID gamepad interfaces.
+    Add additional vendor-id entries as new controllers are tested.
+-->
+<resources>
+    <!-- HID class — covers DualSense, generic HID gamepads -->
+    <usb-device class="3" subclass="0" protocol="0" />
+
+    <!-- Microsoft Xbox controllers (XInput, uses vendor-specific class 0xFF) -->
+    <usb-device vendor-id="1118" />
+
+    <!-- Razer controllers (Kishi v2/v3, Wolverine) -->
+    <usb-device vendor-id="5426" />
+
+    <!-- Sony DualSense / DualShock 4 (also covered by class=3 above) -->
+    <usb-device vendor-id="1356" />
+
+    <!-- PowerA licensed Xbox accessories -->
+    <usb-device vendor-id="9414" />
+</resources>

@@ -146,7 +146,7 @@ export default {
       'स्क्रीन की स्पष्टता और रंग सेट करें।',
     'Display settings is not working in native render engine.':
       'नेटिव इंजन में डिस्प्ले सेटिंग्स काम नहीं करतीं।',
-    'Override native Xbox gamepad support':
+    'USB controller override':
       'सिस्टम कंट्रोलर सपोर्ट को ओवरराइड करें',
     bind_usb_device_description:
       'XStreaming ड्राइवर को USB कंट्रोलर संभालने दें।',

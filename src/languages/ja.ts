@@ -145,7 +145,7 @@ export default {
       '鮮明度や彩度を設定।',
     'Display settings is not working in native render engine.':
       'ネイティブエンジンでは機能しません।',
-    'Override native Xbox gamepad support': 'ネイティブパッドサポートを上書き',
+    'USB controller override': 'ネイティブパッドサポートを上書き',
     bind_usb_device_description: 'USBコントローラーを直接制御します।',
     bind_usb_device_tips: '有線接続専用です।',
     'Power on when streaming': 'ストリーミング時に電源オン',

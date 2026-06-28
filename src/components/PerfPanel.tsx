@@ -10,9 +10,11 @@ const {BatteryModule} = NativeModules;
 type Props = {
   performance: any;
   streamType?: string;
+  inputRate?: number;
+  inputOptimal?: number;
 };
 
-const PerfPanel: React.FC<Props> = ({performance = {}, streamType}) => {
+const PerfPanel: React.FC<Props> = ({performance = {}, streamType, inputRate, inputOptimal}) => {
   const {t} = useTranslation();
   const settings = getSettings();
   const [battery, setBattery] = React.useState(100);
@@ -117,6 +119,22 @@ const PerfPanel: React.FC<Props> = ({performance = {}, streamType}) => {
             {isHorizon ? ' | ' : ''}
           </Text>
         </View>
+        {inputRate !== undefined && (
+          <View>
+            <Text style={styles.text}>
+              {`Input: ${inputRate}hz`}
+              {isHorizon ? ' | ' : ''}
+            </Text>
+          </View>
+        )}
+        {inputOptimal !== undefined && inputOptimal > 0 && (
+          <View>
+            <Text style={styles.text}>
+              {`Input Optimal: ${inputOptimal}hz`}
+              {isHorizon ? ' | ' : ''}
+            </Text>
+          </View>
+        )}
         {battery > -1 && (
           <View>
             <Text style={styles.text}>{renderBattery(battery)}</Text>
