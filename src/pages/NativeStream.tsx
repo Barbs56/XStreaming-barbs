@@ -1343,6 +1343,10 @@ export function NativeStreamScreenBase({
         connectStateRef.current = state;
       });
 
+      // [OURS] vibration_mode is NOT read here. This handler always routes to USB (if isUsbMode)
+      // or GamepadManager.vibrate() (native Android vibrator API) regardless of the user's
+      // vibration_mode setting. vibration_mode only affects the Web render path (Stream.tsx).
+      // Wiring vibration_mode here is deferred to Phase 2 (force_rumble feature work).
       webrtcClient.setRumbleHandler(rumbleData => {
         if (!_settings.vibration) {
           return;
@@ -1374,6 +1378,12 @@ export function NativeStreamScreenBase({
               _settings.right_trigger_effects || [],
             );
           } else {
+            // [OURS] SCALING NOTE: values are multiplied by 32767 here, then Java shifts
+            // right by 8 (Xbox 360) or 9 (Xbox One) bits before putting into the USB packet.
+            // Xbox One path: anything below ~512 (1.6% of max) becomes zero after >> 9.
+            // Gentle haptics from cloud games may be silently dropped on Xbox One class controllers.
+            // See XboxOneController.sendRumblePacket() for the shift — do not change here
+            // without changing there too, and testing with real game rumble events.
             let weakMagnitude = rumbleData.weakMagnitude * 32767;
             let strongMagnitude = rumbleData.strongMagnitude * 32767;
             let leftTrigger = rumbleData.leftTrigger * 32767;

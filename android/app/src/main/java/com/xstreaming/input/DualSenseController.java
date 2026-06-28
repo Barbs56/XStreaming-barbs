@@ -122,6 +122,14 @@ public class DualSenseController extends AbstractDualSenseController {
 
     @Override
     public void rumble(short lowFreqMotor, short highFreqMotor) {
+        // [OURS] This method is intentionally a no-op for DualSense.
+        // DualSense rumble is NOT sent here. It is routed through
+        // UsbRumbleManager.setDsController() which builds a full 48-byte
+        // HID output report (report ID 0x02) and calls handleSendCommand().
+        // The commented-out code below is an Xbox 360 rumble packet — it was
+        // never correct for DualSense and was left as a placeholder.
+        //
+        // Do not implement rumble here without also updating UsbRumbleManager.
 //        byte[] data = {
 //                0x00, 0x08, 0x00,
 //                (byte)(lowFreqMotor >> 8), (byte)(highFreqMotor >> 8),

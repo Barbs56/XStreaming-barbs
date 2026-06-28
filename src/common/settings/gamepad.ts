@@ -68,6 +68,14 @@ const gamepad = [
     ],
   },
   {
+    // [OURS] vibration_mode is PARTIALLY IMPLEMENTED:
+    //   - Web render path (Stream.tsx): this setting IS read by the embedded WebView stream JS.
+    //     The WebView decides whether to post 'deviceVibration' or 'nativeVibration' messages
+    //     back to React Native based on this value. Those handlers exist in Stream.tsx.
+    //   - Native render path (NativeStream.tsx): this setting is NOT read. All rumble
+    //     unconditionally goes to GamepadManager.vibrate() regardless of this value.
+    //     Wiring this for the native path is deferred to Phase 2 (force_rumble feature).
+    // Original intent: Native = Android InputDevice vibrator, Device = phone buzzer, Webview = Chromium Gamepad API.
     name: 'vibration_mode',
     type: 'radio',
     title: t('Vibration mode'),

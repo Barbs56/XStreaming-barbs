@@ -403,9 +403,12 @@ public class GamepadManager extends ReactContextBaseJavaModule {
                     Log.d("GamepadManager", "rumbleSingleVibrator:");
                     rumbleSingleVibrator(vibrator, duration, _lowFreqMotor, _highFreqMotor, intensity);
                 }
-                // Force device rumble
+                // [OURS] No controller vibrator found — falling back to phone/tablet system vibrator.
+                // NOTE: The original log said "Force device rumble" which is confusing because
+                // it does NOT force rumble to the controller; it vibrates the host device instead.
+                // Renamed to avoid collision with any future "force rumble to controller" feature.
                 else {
-                    Log.d("GamepadManager", "Force device rumble");
+                    Log.d("GamepadManager", "No controller vibrator found, falling back to host device vibrator");
                     rumbleSingleVibrator(deviceVibrator, duration, _lowFreqMotor, _highFreqMotor, intensity);
                 }
             }

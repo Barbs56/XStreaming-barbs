@@ -135,7 +135,10 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
 
     @Override
     public void onInputDeviceAdded(int deviceId) {
-        // Nothing happening here yet
+        // [OURS] Intentionally empty. This InputDeviceListener is registered but the
+        // InputDeviceContext-based input path (below) is never connected to live streaming.
+        // Streaming input is handled entirely by MainActivity's onKeyDown/onGenericMotionEvent.
+        // See InputDeviceContext class comment below for full explanation.
     }
 
     @Override
@@ -851,6 +854,23 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
 
     }
 
+    // [OURS] DEAD CODE — Moonlight port, never connected to the live streaming path.
+    //
+    // This class contains axis normalization, deadzone logic, DS4 quirks, and controller
+    // context tracking ported from Moonlight Android. It was intended to be the authoritative
+    // input-event handler for Android InputDevice-based controllers (Bluetooth/USB-as-InputDevice).
+    //
+    // WHY IT IS DEAD: Its entry point, getContextForEvent(), has zero callers anywhere in
+    // the codebase. inputDeviceContexts is never populated during streaming because
+    // onInputDeviceAdded() is empty and getContextForEvent() is never invoked.
+    //
+    // WHAT IS USED INSTEAD: MainActivity.onKeyDown(), onKeyUp(), and onGenericMotionEvent()
+    // implement a simpler parallel version of the same axis/deadzone logic and are the
+    // authoritative streaming input path for non-USB-override controllers.
+    //
+    // Do not delete this class without first confirming it is not needed for a future
+    // reconnect of the Moonlight-style input path. Do not assume it is correct — it predates
+    // MainActivity's implementation and has not been tested in this codebase.
     class InputDeviceContext extends GenericControllerContext {
         public String name;
         public short gyroReportRateHz;

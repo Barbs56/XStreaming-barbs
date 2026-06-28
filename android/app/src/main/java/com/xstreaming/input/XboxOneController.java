@@ -69,6 +69,8 @@ public class XboxOneController extends AbstractXboxController {
 
     public XboxOneController(UsbDevice device, UsbDeviceConnection connection, int deviceId, UsbDriverListener listener) {
         super(device, connection, deviceId, listener);
+        // [OURS] 0x04 = Moonlight's LI_CCAP_RUMBLE flag. This is set but never read
+        // before sending rumble. See AbstractController.capabilities for full explanation.
         capabilities |= 0x04;
     }
 
@@ -190,6 +192,13 @@ public class XboxOneController extends AbstractXboxController {
     }
 
     private void sendRumblePacket() {
+        // [OURS] SCALING NOTE: JS sends rumble magnitudes as Math.round(cloudValue * 32767).
+        // The >> 9 shift here reduces that to a 0-63 byte range (32767 >> 9 = 63).
+        // Any cloud rumble magnitude below ~1.6% (512 / 32767) produces a zero byte
+        // and results in silent rumble on Xbox One class controllers.
+        // It is unclear whether this clipping is intentional (discard very-low haptics)
+        // or accidental (wrong shift value — >> 8 would give 0-127 range, matching Xbox 360).
+        // Do not change the shift without testing real cloud game rumble magnitudes first.
         byte[] data = {
                 0x09, 0x00, seqNum++, 0x09, 0x00,
                 0x0F,

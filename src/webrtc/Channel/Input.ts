@@ -85,6 +85,11 @@ export default class InputChannel extends BaseChannel {
   _serverWidth = 1920;
 
   _rumbleInterval = {0: undefined, 1: undefined, 2: undefined, 3: undefined};
+  // [OURS] _rumbleEnabled is set here but never checked before invoking _rumbleHandler.
+  // Rumble packets from the Xbox cloud are always forwarded unconditionally.
+  // This appears to be dead scaffolding from a Moonlight-style capability negotiation
+  // that was never wired up. Do not add a check here without also ensuring controllers
+  // that have working motors but don't advertise capability (e.g. Razer Kishi) still rumble.
   _rumbleEnabled = true;
 
   constructor(channelName: string, client: any) {

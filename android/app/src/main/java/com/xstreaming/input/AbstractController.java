@@ -12,6 +12,13 @@ public abstract class AbstractController {
     protected float leftTrigger, rightTrigger;
     protected float rightStickX, rightStickY;
     protected float leftStickX, leftStickY;
+    // [OURS] 'capabilities' is a bitmask inherited from Moonlight (LI_CCAP_RUMBLE = 0x04, etc.).
+    // It is set by some subclasses (e.g. XboxOneController sets 0x04 in its constructor) but
+    // getCapabilities() is NEVER READ anywhere in this app before sending rumble commands.
+    // Rumble is sent unconditionally — this field does not gate any behavior.
+    // Deliberately left un-gated: controllers like the Razer Kishi have working motors but
+    // do not correctly advertise rumble capability, so we must not refuse to send rumble
+    // based on this field. If you wire this up in the future, account for that case.
     protected short capabilities;
     protected byte type;
 

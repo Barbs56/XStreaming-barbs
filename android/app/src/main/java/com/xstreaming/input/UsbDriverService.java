@@ -319,9 +319,14 @@ public class UsbDriverService extends Service implements UsbDriverListener {
             registerReceiver(receiver, filter);
         }
 
-        // Open usb gamepad
-//        boolean bindAllUsb = false;
-        boolean bindAllUsb = true;
+        // [OURS] BUG FIX: previously hardcoded to 'true', which caused the service to attempt
+        // claiming all USB devices on startup regardless of the user's bind_usb_device setting.
+        // The hot-plug path (handleUsbDeviceState) correctly reads UsbRumbleManager.getBindUsbDevice().
+        // Now consistent: both startup enumeration and hot-plug respect the same setting.
+        // Note: Android's USB permission system still blocks the actual claim if no permission
+        // has been granted — so the real-world impact of the old hardcode was low, but it
+        // created inconsistent behavior between startup and hot-plug scenarios.
+        boolean bindAllUsb = UsbRumbleManager.getBindUsbDevice();
 
         // Enumerate existing devices
         for (UsbDevice dev : usbManager.getDeviceList().values()) {

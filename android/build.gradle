@@ -12,11 +12,14 @@ buildscript {
         ndkVersion = "23.1.7779620"
     }
     repositories {
-//        google()
-//        mavenCentral()
-        maven { url 'https://maven.aliyun.com/repository/google' }
-        maven { url 'https://maven.aliyun.com/repository/public' }
-        maven { url 'https://repo1.maven.org/maven2/' }
+        // [OURS] Restored standard repositories. The original used Alibaba Cloud (Aliyun) mirrors
+        // which are optimized for builds inside China and are slow/unreliable outside it.
+        // Original lines preserved below for reference if building in a China network environment.
+        google()
+        mavenCentral()
+        // maven { url 'https://maven.aliyun.com/repository/google' }
+        // maven { url 'https://maven.aliyun.com/repository/public' }
+        // maven { url 'https://repo1.maven.org/maven2/' }
     }
     dependencies {
         classpath("com.android.tools.build:gradle")
