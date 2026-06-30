@@ -202,6 +202,7 @@ export function NativeStreamScreenBase({
   const inputCountRef = React.useRef(0);
   const [inputRate, setInputRate] = React.useState(0);
   const [inputOptimal, setInputOptimal] = React.useState(0);
+  const [negotiatedCodec, setNegotiatedCodec] = React.useState('');
   const [messageSending, setMessageSending] = React.useState(false);
   const [showGamepadEditor, setShowGamepadEditor] = React.useState(false);
   const [editorProfile, setEditorProfile] = React.useState('');
@@ -217,6 +218,7 @@ export function NativeStreamScreenBase({
   const handleExitRef = React.useRef<(off?: boolean) => void | Promise<void>>(
     () => {},
   );
+  const handleRemoteStreamEndRef = React.useRef<() => void>(() => {});
 
   // webrtc
   const [webrtcClient, setWebrtcClient] = React.useState<any>(undefined);
@@ -1253,58 +1255,55 @@ export function NativeStreamScreenBase({
 
           setRemote(remoteStream.current.toURL());
 
-          const sendFrame = () => {
-            webrtcClient &&
-              webrtcClient.getChannelProcessor('input')?.addProcessedFrame({
-                serverDataKey: new Date().getTime(),
-                firstFramePacketArrivalTimeMs: 9954.2,
-                frameSubmittedTimeMs: 9954.2,
-                frameDecodedTimeMs: 10033,
-                frameRenderedTimeMs: 10033,
-                expectedDisplayTime: 10034,
-              });
-          };
-          setTimeout(() => {
-            sendFrame();
-          }, 2000);
-
-          if (!frameTimer.current) {
-            frameTimer.current = setInterval(() => {
-              sendFrame();
-            }, 10 * 1000);
-          }
+          // [BARBS] addProcessedFrame was called here every 10s with entirely hardcoded
+          // timing values (firstFramePacketArrivalTimeMs: 9954.2, etc.). Sending fake
+          // telemetry to the server is worse than sending nothing — removed entirely.
+          // frameTimer ref is kept for cleanup safety but no longer started.
 
           // Start keepalive loop
           if (!keepaliveInterval.current) {
             const keepaliveIntervalMs =
               streamApi?.getKeepaliveIntervalMs?.() ?? 20 * 1000;
+            let keepaliveFailures = 0;
             keepaliveInterval.current = setInterval(() => {
               streamApi
                 .sendKeepalive()
                 .then(result => {
+                  keepaliveFailures = 0;
                   log.info('StartStream keepalive:', JSON.stringify(result));
                 })
                 .catch(error => {
+                  keepaliveFailures += 1;
                   log.error(
                     'Failed to send keepalive. Error details:\n',
                     JSON.stringify(error),
                   );
+                  if (keepaliveFailures >= 3) {
+                    handleRemoteStreamEndRef.current();
+                  }
                 });
             }, keepaliveIntervalMs);
           }
 
           if (!audioRumbleTimer.current && _settings.enable_audio_rumble) {
+            let lastRumbleAt = 0;
             audioRumbleTimer.current = setInterval(() => {
               webrtcClient.getAudioVolume().then(vol => {
                 if (vol >= _settings.audio_rumble_threshold) {
-                  GamepadManager.vibrate(
-                    30,
-                    10,
-                    0,
-                    0,
-                    0,
-                    _settings.rumble_intensity || 3,
-                  );
+                  const now = Date.now();
+                  // Minimum 100ms between vibrations — prevents continuous buzz
+                  // when audio stays above threshold across multiple 16ms ticks.
+                  if (now - lastRumbleAt >= 100) {
+                    lastRumbleAt = now;
+                    GamepadManager.vibrate(
+                      30,
+                      10,
+                      0,
+                      0,
+                      0,
+                      _settings.rumble_intensity || 3,
+                    );
+                  }
                 }
               });
             }, 16);
@@ -1316,26 +1315,13 @@ export function NativeStreamScreenBase({
           if (connectStateRef.current !== CONNECTED) {
             return;
           }
-          Alert.alert(t('Warning'), t('Streaming is closed'), [
-            {
-              text: t('Confirm'),
-              style: 'default',
-              onPress: () => {
-                exit();
-              },
-            },
-          ]);
+          handleRemoteStreamEndRef.current();
         } else if (state === FAILED) {
-          if (isConnected.current) {
-            Alert.alert(t('Warning'), t('Reconnected failed'), [
-              {
-                text: t('Confirm'),
-                style: 'default',
-                onPress: () => {
-                  exit();
-                },
-              },
-            ]);
+          if (isRequestExit.current) {
+            return;
+          }
+          if (isConnected.current || connectStateRef.current === CONNECTED) {
+            handleRemoteStreamEndRef.current();
           } else {
             Alert.alert(t('Warning'), t('NAT failed'), [
               {
@@ -1489,109 +1475,60 @@ export function NativeStreamScreenBase({
         finishStreamExit();
       };
 
+      const handleRemoteStreamEnd = async () => {
+        if (isRequestExit.current) {
+          return;
+        }
+        if (!isConnected.current && connectStateRef.current !== CONNECTED) {
+          return;
+        }
+        isRequestExit.current = true;
+        setRemote('');
+        setShowPerformance(false);
+        setShowVirtualGamepad(false);
+        ToastAndroid.show(t('Streaming is closed'), ToastAndroid.LONG);
+        setLoading(true);
+        setLoadingText(t('Disconnecting...'));
+        await exit();
+      };
+      handleRemoteStreamEndRef.current = handleRemoteStreamEnd;
+
+      webrtcClient.setRemoteDisconnectHandler(() => {
+        handleRemoteStreamEndRef.current();
+      });
+
       setLoading(true);
       setLoadingText(`${t('Connecting...')}`);
 
-      const setCodec = sdp => {
-        const codec = _settings.codec;
-        const codecArr = codec.split('-');
-        const mimeType = codecArr[0]; // H264
-        const profiles = codecArr[1]; // ['4d'] 4d = high, 42e = mid, 420 = low
-
-        if (!mimeType || !profiles) {
-          return sdp;
-        }
-        const capabilities = RTCRtpReceiver.getCapabilities('video');
-
-        if (capabilities === null) {
+      // [BARBS] Android WebRTC only advertises H264 Constrained Baseline in capabilities,
+      // but the hardware decoder handles Main. Rewrite the existing H264 fmtp in-place
+      // when H264-Main is selected — same payload ID, Xbox honors it, decoder works.
+      // Xbox remote play does not encode H264 High; AV1/H265 not available on native path.
+      const buildCodecOffer = (sdp: string): string => {
+        if (!sdp || !_settings.codec) {
           return sdp;
         }
 
-        const codecs: any = capabilities.codecs;
-        const prefCodecs: any = [];
-
-        for (let i = 0; i < codecs.length; i++) {
-          if (codecs[i].mimeType === mimeType) {
-            if (profiles.length > 0) {
-              for (let j = 0; j < profiles.length; j++) {
-                if (
-                  codecs[i].sdpFmtpLine?.indexOf(
-                    'profile-level-id=' + profiles[j],
-                  ) !== -1
-                ) {
-                  console.log(
-                    'Adding codec as preference:',
-                    codecs[i],
-                    profiles[j],
-                  );
-                  prefCodecs.push(codecs[i]);
-                }
-              }
-            } else {
-              console.log('Adding codec as preference:', codecs[i]);
-              prefCodecs.push(codecs[i]);
-            }
-          }
-        }
-
-        if (prefCodecs.length === 0) {
-          console.log(
-            'setCodec() No video codec matches with mimetype:',
-            mimeType,
-          );
+        const profileByCodec: Record<string, string> = {
+          'video/H264-42e': '4d002a',
+          'video/H264-420': '42e01f',
+        };
+        const profile = profileByCodec[_settings.codec];
+        if (!profile) {
           return sdp;
         }
 
-        if (mimeType.indexOf('H264') > -1) {
-          // High=4d Medium=42e Low=420
-          const h264Pattern = /a=fmtp:(\d+).*profile-level-id=([0-9a-f]{6})/g;
-          const profilePrefix = profiles[0];
-          const preferredCodecIds: any = [];
-          // Find all H.264 codec profile IDs
-          const matches = sdp.matchAll(h264Pattern) || [];
-          for (const match of matches) {
-            const id = match[1];
-            const profileId = match[2];
-
-            if (profileId.startsWith(profilePrefix)) {
-              preferredCodecIds.push(id);
-            }
-          }
-          // No preferred IDs found
-          if (!preferredCodecIds.length) {
-            return sdp;
-          }
-
-          const lines = sdp.split('\r\n');
-          for (let lineIndex = 0; lineIndex < lines.length; lineIndex++) {
-            const line = lines[lineIndex];
-            if (!line.startsWith('m=video')) {
-              continue;
-            }
-
-            // https://datatracker.ietf.org/doc/html/rfc4566#section-5.14
-            // m=<media> <port> <proto> <fmt>
-            // m=video 9 UDP/TLS/RTP/SAVPF 127 39 102 104 106 108
-            const tmp = line.trim().split(' ');
-
-            // Get array of <fmt>
-            // ['127', '39', '102', '104', '106', '108']
-            let ids = tmp.slice(3);
-
-            // Remove preferred IDs in the original array
-            ids = ids.filter(item => !preferredCodecIds.includes(item));
-
-            // Put preferred IDs at the beginning
-            ids = preferredCodecIds.concat(ids);
-
-            // Update line's content
-            lines[lineIndex] = tmp.slice(0, 3).concat(ids).join(' ');
-
+        const lines = sdp.split('\r\n');
+        for (let i = 0; i < lines.length; i++) {
+          if (lines[i].startsWith('a=fmtp:') && lines[i].includes('profile-level-id=')) {
+            lines[i] = lines[i].replace(
+              /profile-level-id=[0-9a-fA-F]{6}/,
+              `profile-level-id=${profile}`,
+            );
             break;
           }
-
-          return lines.join('\r\n');
         }
+        return lines.join('\r\n');
       };
 
       streamApi
@@ -1601,9 +1538,27 @@ export function NativeStreamScreenBase({
             `${t('Configuration obtained successfully, initiating offer...')}`,
           );
           webrtcClient.createOffer().then(offer => {
-            // Set codec
-            if (_settings.codec !== '') {
-              offer.sdp = setCodec(offer.sdp);
+            offer.sdp = buildCodecOffer(offer.sdp);
+
+            // Inject b=AS: bandwidth hint into video section when custom bitrate is set.
+            // Only meaningful for xHome (console is a real WebRTC peer that may honor it).
+            // xCloud server-side encoders may ignore it, but sending it is harmless.
+            const isCloud = route.params?.streamType === 'cloud';
+            const bitrateMode = isCloud
+              ? _settings.xcloud_bitrate_mode
+              : _settings.xhome_bitrate_mode;
+            const bitrateValue = isCloud
+              ? Number(_settings.xcloud_bitrate)
+              : Number(_settings.xhome_bitrate);
+
+            if (bitrateMode === 'custom' && bitrateValue > 0) {
+              // Insert b=AS:<kbps> immediately after the m=video line.
+              // Xbox console (xHome) is a real WebRTC peer and may honor this hint.
+              const kbps = Math.round(bitrateValue * 1000);
+              offer.sdp = offer.sdp.replace(
+                /(m=video[^\r\n]*\r\n)/,
+                `$1b=AS:${kbps}\r\n`,
+              );
             }
 
             streamApi
@@ -1615,6 +1570,34 @@ export function NativeStreamScreenBase({
                 log.info('sdpResponse.exchangeResponse:', sdpResponse);
                 const sdpDetails = JSON.parse(sdpResponse.exchangeResponse);
                 webrtcClient.setRemoteOffer(sdpDetails.sdp).then(() => {
+                  // Parse the negotiated video codec from the server's SDP answer.
+                  // The first payload ID on the m=video line is what was actually selected.
+                  (() => {
+                    const answerSdp: string = sdpDetails.sdp;
+                    const mVideoLine = answerSdp.split('\r\n').find((l: string) => l.startsWith('m=video'));
+                    if (mVideoLine) {
+                      const firstId = mVideoLine.trim().split(' ')[3];
+                      if (firstId) {
+                        const rtpmap = answerSdp.match(new RegExp(`a=rtpmap:${firstId}\\s+([^/]+)/`));
+                        if (rtpmap) {
+                          const name = rtpmap[1].toUpperCase();
+                          if (name === 'H264') {
+                            const fmtp = answerSdp.match(new RegExp(`a=fmtp:${firstId}.*profile-level-id=([0-9a-f]{6})`));
+                            if (fmtp) {
+                              const p = fmtp[1].toLowerCase();
+                              if (p.startsWith('64')) { setNegotiatedCodec('H264-High'); }
+                              else if (p.startsWith('4d')) { setNegotiatedCodec('H264-Main'); }
+                              else if (p.startsWith('42e')) { setNegotiatedCodec('H264-Baseline'); }
+                              else if (p.startsWith('420')) { setNegotiatedCodec('H264-Baseline'); }
+                              else { setNegotiatedCodec('H264'); }
+                            } else { setNegotiatedCodec('H264'); }
+                          } else {
+                            setNegotiatedCodec(name);
+                          }
+                        }
+                      }
+                    }
+                  })();
                   setLoadingText(`${t('Ready to send ICE...')}`);
                   const iceCandidates = webrtcClient.getIceCandidates();
                   streamApi
@@ -1712,6 +1695,7 @@ export function NativeStreamScreenBase({
       beforeRemoveListener();
       FullScreenManager.immersiveModeOff();
       stopVibrate();
+      webrtcClient?.setRemoteDisconnectHandler?.(null);
       webrtcClient && webrtcClient.close();
       usbGpEventListener.current && usbGpEventListener.current.remove();
       gpDownEventListener.current && gpDownEventListener.current.remove();
@@ -2390,6 +2374,7 @@ export function NativeStreamScreenBase({
           streamType={route.params?.streamType}
           inputRate={inputRate}
           inputOptimal={inputOptimal}
+          negotiatedCodec={negotiatedCodec}
         />
       );
     } else {
@@ -2417,6 +2402,7 @@ export function NativeStreamScreenBase({
 
   const useFsrRenderer = !!settings.fsr;
   const fsrSharpness = settings.fsr_display_options?.sharpness ?? 2;
+  const hdrEnabled = !!settings.hdr_tone_mapping;
   const handleNativePointerInput = React.useCallback(
     (event: PointerWireData) => {
       if (!webrtcClient || !settings.native_touch) {
@@ -2456,6 +2442,7 @@ export function NativeStreamScreenBase({
             videoFormat={video_format || ''}
             fsrEnabled={true}
             fsrSharpness={fsrSharpness}
+            hdrEnabled={hdrEnabled}
           />
           <NativeTouchOverlay
             enabled={!!settings.native_touch && !isInPictureInPicture}

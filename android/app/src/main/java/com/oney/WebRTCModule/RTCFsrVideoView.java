@@ -62,6 +62,7 @@ public class RTCFsrVideoView extends ViewGroup {
 
     private boolean fsrEnabled = true;
     private float fsrSharpness = 2f;
+    private boolean hdrEnabled = false;
     private boolean fsrInitialized;
     private Object fsrDrawerProxy;
     private Object fallbackDrawer;
@@ -492,6 +493,11 @@ public class RTCFsrVideoView extends ViewGroup {
         fsrVideoProcessor.setFsrEnabled(enabled);
     }
 
+    public void setHdrEnabled(boolean enabled) {
+        hdrEnabled = enabled;
+        fsrVideoProcessor.setHdrToneMappingEnabled(enabled);
+    }
+
     public void setFsrSharpness(float sharpness) {
         fsrSharpness = sharpness;
         fsrVideoProcessor.setSharpness(sharpness / 10f);
@@ -713,6 +719,7 @@ public class RTCFsrVideoView extends ViewGroup {
         fsrVideoProcessor.initialize(major, minor, extensions == null ? "" : extensions);
         fsrVideoProcessor.setFsrEnabled(fsrEnabled);
         fsrVideoProcessor.setSharpness(fsrSharpness / 10f);
+        fsrVideoProcessor.setHdrToneMappingEnabled(hdrEnabled);
         fsrInitialized = true;
     }
 

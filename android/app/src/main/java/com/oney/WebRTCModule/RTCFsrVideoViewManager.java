@@ -51,4 +51,9 @@ public class RTCFsrVideoViewManager extends SimpleViewManager<RTCFsrVideoView> {
     public void setFsrSharpness(RTCFsrVideoView view, float sharpness) {
         view.setFsrSharpness(sharpness);
     }
+
+    @ReactProp(name = "hdrEnabled", defaultBoolean = false)
+    public void setHdrEnabled(RTCFsrVideoView view, boolean enabled) {
+        view.setHdrEnabled(enabled);
+    }
 }

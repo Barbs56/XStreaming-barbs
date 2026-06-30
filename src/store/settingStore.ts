@@ -38,6 +38,7 @@ export type Settings = {
   force_region_ip: string;
   signaling_home_name: string;
   signaling_cloud_name: string;
+  xcloud_auto_fallback_regions: boolean;
   codec: string;
   show_performance: boolean;
   performance_style: boolean;
@@ -92,6 +93,7 @@ export type Settings = {
   theme_primary_color: string;
   show_menu: boolean;
   fsr: boolean;
+  hdr_tone_mapping: boolean;
   coop: boolean;
   use_msal_login: boolean;
   enable_microphone: boolean;
@@ -108,7 +110,7 @@ const defaultSettings: Settings = {
   xcloud_bitrate_mode: 'auto',
   xcloud_bitrate: 20,
   audio_bitrate_mode: 'auto',
-  audio_bitrate: 20,
+  audio_bitrate: 128,
   enable_stereo_audio: true,
   enable_audio_control: false,
   enable_audio_rumble: false,
@@ -117,6 +119,7 @@ const defaultSettings: Settings = {
   force_region_ip: '',
   signaling_home_name: '',
   signaling_cloud_name: '',
+  xcloud_auto_fallback_regions: true,
   codec: '',
   show_performance: false,
   performance_style: true,
@@ -181,6 +184,7 @@ const defaultSettings: Settings = {
   theme_primary_color: DEFAULT_THEME_PRIMARY_COLOR,
   show_menu: false,
   fsr: false,
+  hdr_tone_mapping: false,
   coop: false,
   use_msal_login: false,
   enable_microphone: false,

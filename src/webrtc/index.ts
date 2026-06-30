@@ -206,25 +206,20 @@ class webRTCClient {
     });
 
     this._webrtcClient.addEventListener('connectionstatechange', _ => {
-      console.log(
-        'connectionstatechange:',
-        this._webrtcClient?.connectionState,
-      );
-      this._connectedHandler(this._webrtcClient?.connectionState);
+      const state = this._webrtcClient?.connectionState;
+      console.log('connectionstatechange:', state);
+      this._connectedHandler?.(state);
+      if (state === 'failed' || state === 'closed') {
+        this._notifyRemoteDisconnect(`connection-${state}`);
+      }
     });
 
-    // this._webrtcClient.addEventListener('iceconnectionstatechange', _ => {
-    //   switch (this._webrtcClient?.iceConnectionState) {
-    //     case 'connected':
-    //     case 'completed':
-    //       console.log(
-    //         'client.current.iceConnectionState:',
-    //         this._webrtcClient?.iceConnectionState,
-    //       );
-    //       this._connectedHandler(this._webrtcClient?.iceConnectionState);
-    //       break;
-    //   }
-    // });
+    this._webrtcClient.addEventListener('iceconnectionstatechange', _ => {
+      const iceState = this._webrtcClient?.iceConnectionState;
+      if (iceState === 'failed' || iceState === 'closed') {
+        this._notifyRemoteDisconnect(`ice-${iceState}`);
+      }
+    });
   }
 
   createOffer() {
@@ -241,13 +236,7 @@ class webRTCClient {
           },
         })
         .then(offer => {
-          const settings = getSettings();
-          const stereoAudioEnabled =
-            (settings as any).enable_stereo_audio === true ||
-            (settings as any).enable_stereo_audio === 'true';
-          if (stereoAudioEnabled) {
-            offer.sdp = this.forceStereoAudio(offer.sdp);
-          }
+          offer.sdp = this.applyAudioSdpTweaks(offer.sdp);
           this._webrtcClient?.setLocalDescription(offer).then(() => {
             resolve(offer);
           });
@@ -353,6 +342,18 @@ class webRTCClient {
   _connectedHandler: any;
   setConnectedHandler(listener: any) {
     this._connectedHandler = listener;
+  }
+
+  _remoteDisconnectHandler: ((reason: string) => void) | null = null;
+  setRemoteDisconnectHandler(listener: ((reason: string) => void) | null) {
+    this._remoteDisconnectHandler = listener;
+  }
+
+  _notifyRemoteDisconnect(reason: string) {
+    if (this._isResetting) {
+      return;
+    }
+    this._remoteDisconnectHandler?.(reason);
   }
 
   _sdpHandler: any;
@@ -466,7 +467,6 @@ class webRTCClient {
     });
 
     this._webrtcDataChannels[name].addEventListener('close', (event: any) => {
-      // const message = event.data;
       if (
         this._webrtcChannelProcessors[name] !== undefined &&
         this._webrtcChannelProcessors[name].onClose !== undefined
@@ -477,6 +477,9 @@ class webRTCClient {
           'xCloudPlayer Library.ts - [' + name + '] Got close channel:',
           event,
         );
+      }
+      if (name === 'control') {
+        this._notifyRemoteDisconnect('control-channel-closed');
       }
     });
 
@@ -752,7 +755,34 @@ class webRTCClient {
     return DEFAULT_SUPPORTED_SYSTEM_UIS;
   }
 
-  forceStereoAudio(sdp: string): string {
+  applyAudioSdpTweaks(sdp: string): string {
+    const settings = getSettings();
+    const stereoAudioEnabled =
+      settings.enable_stereo_audio === true ||
+      settings.enable_stereo_audio === 'true';
+    const customBitrate = settings.audio_bitrate_mode === 'custom';
+
+    if (!stereoAudioEnabled && !customBitrate) {
+      return sdp;
+    }
+
+    return this.modifyOpusFmtp(sdp, opusParams => {
+      if (stereoAudioEnabled) {
+        opusParams.stereo = 1;
+      }
+      if (customBitrate) {
+        const kbps = Number(settings.audio_bitrate);
+        if (Number.isFinite(kbps) && kbps > 0) {
+          opusParams.maxaveragebitrate = Math.round(kbps * 1000);
+        }
+      }
+    });
+  }
+
+  modifyOpusFmtp(
+    sdp: string,
+    mutator: (params: Record<string, string | number>) => void,
+  ): string {
     const parsedSDP = sdpTransform.parse(sdp);
     const audioMedia = parsedSDP.media.find((m: any) => m.type === 'audio');
     if (!audioMedia) {
@@ -769,12 +799,17 @@ class webRTCClient {
       throw Error('no opus fmtp in SDP');
     }
     const opusParams = sdpTransform.parseParams(opusFMTP.config);
-    opusParams.stereo = 1;
-    const newParams = Object.entries(opusParams)
+    mutator(opusParams);
+    opusFMTP.config = Object.entries(opusParams)
       .map(([k, v]) => `${k}=${v}`)
       .join(';');
-    opusFMTP.config = newParams;
     return sdpTransform.write(parsedSDP);
+  }
+
+  forceStereoAudio(sdp: string): string {
+    return this.modifyOpusFmtp(sdp, opusParams => {
+      opusParams.stereo = 1;
+    });
   }
 
   _resetAudioLevelTracking() {

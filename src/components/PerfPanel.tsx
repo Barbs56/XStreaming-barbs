@@ -4,6 +4,7 @@ import {Text} from 'react-native-paper';
 import {useTranslation} from 'react-i18next';
 import {getSettings} from '../store/settingStore';
 import {getXcloudRegionFlag} from '../common/settings/xcloud';
+import {getActiveXCloudRegionLabel} from '../utils/xcloudRegions';
 
 const {BatteryModule} = NativeModules;
 
@@ -12,20 +13,22 @@ type Props = {
   streamType?: string;
   inputRate?: number;
   inputOptimal?: number;
+  negotiatedCodec?: string;
 };
 
-const PerfPanel: React.FC<Props> = ({performance = {}, streamType, inputRate, inputOptimal}) => {
+const PerfPanel: React.FC<Props> = ({performance = {}, streamType, inputRate, inputOptimal, negotiatedCodec}) => {
   const {t} = useTranslation();
   const settings = getSettings();
   const [battery, setBattery] = React.useState(100);
   const batteryInterval = React.useRef<any>(null);
 
   const isHorizon = settings.performance_style;
+  const xcloudDatacenter =
+    streamType === 'cloud' ? getActiveXCloudRegionLabel() : '';
   const xcloudRegionFlag =
     streamType === 'cloud' ? getXcloudRegionFlag(settings.force_region_ip) : '';
-  const rttLabel = `${t('RTT')}${
-    xcloudRegionFlag ? `(${xcloudRegionFlag})` : ''
-  }`;
+  const regionLabel = xcloudDatacenter || xcloudRegionFlag;
+  const rttLabel = `${t('RTT')}${regionLabel ? `(${regionLabel})` : ''}`;
 
   React.useEffect(() => {
     const getBattery = () => {
@@ -113,6 +116,14 @@ const PerfPanel: React.FC<Props> = ({performance = {}, streamType, inputRate, in
             {t('Bitrate')}: {performance.br || '-1'} {isHorizon ? '| ' : ''}
           </Text>
         </View>
+        {negotiatedCodec ? (
+          <View>
+            <Text style={styles.text}>
+              {`Codec: ${negotiatedCodec}`}
+              {isHorizon ? ' | ' : ''}
+            </Text>
+          </View>
+        ) : null}
         <View>
           <Text style={styles.text}>
             {t('DT')}: {performance.decode || '-1'}

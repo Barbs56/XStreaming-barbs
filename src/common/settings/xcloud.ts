@@ -30,9 +30,7 @@ const xcloud = [
     name: 'force_region_ip',
     type: 'radio',
     title: t('Set region'),
-    description: t(
-      'Changing the region allows you to use XGPU services without a proxy',
-    ),
+    description: t('force_region_ip_desc'),
     data: [
       {value: '', text: t('Default')},
       {value: '203.41.44.20', text: t('Australia')},
@@ -51,12 +49,20 @@ const xcloud = [
     ],
   },
   {
+    name: 'xcloud_auto_fallback_regions',
+    type: 'radio',
+    title: t('xcloud_auto_fallback_regions_title'),
+    description: t('xcloud_auto_fallback_regions_desc'),
+    data: [
+      {value: true, text: t('Enable')},
+      {value: false, text: t('Disable')},
+    ],
+  },
+  {
     name: 'signaling_cloud',
     type: 'radio',
     title: t('Signal server') + '(xCloud)',
-    description: t(
-      'The signaling server is a server for stream negotiation. If the host cannot connect, please try modifying this option',
-    ),
+    description: t('signaling_cloud_desc'),
     data: [],
   },
 ];

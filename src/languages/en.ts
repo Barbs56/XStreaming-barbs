@@ -87,14 +87,24 @@ export default {
     'Host stream bitrate': 'Host stream bitrate',
     'Cloud stream bitrate': 'Cloud stream bitrate',
     'Audio bitrate': 'Audio bitrate',
-    'Set the streaming audio bitrate': 'Set the streaming audio bitrate',
+    'Opus audio bitrate': 'Opus audio bitrate',
+    'Opus audio bitrate desc':
+      'Choose Custom, set kbps (128–256 recommended), tap Save, then start a new stream. Auto leaves bitrate to Xbox.',
+    'Opus audio bitrate tips': '1. Select Custom  2. Drag slider  3. Tap Save  4. Launch a new stream',
+    'Set the streaming audio bitrate': 'Set Opus audio bitrate via SDP maxaveragebitrate. Choose Custom, set kbps, Save, then start a new stream.',
     'Set the host streaming bitrate (Note: Higher bitrate is not always better; the final bitrate will be determined by streaming negotiation)':
-      'Set the console streaming bitrate (Note: higher bitrate is not always better; the final bitrate is determined by streaming negotiation)',
+      'Set the console streaming bitrate. When set to Custom, signals a bandwidth hint to the Xbox console via SDP. The console may honor it — test with higher values if your network supports it. Final bitrate is negotiated.',
     'Set the cloud streaming bitrate (Note: Higher bitrate is not always better; the final bitrate will be determined by streaming negotiation)':
-      'Set the cloud streaming bitrate (Note: higher bitrate is not always better; the final bitrate is determined by streaming negotiation)',
+      'Set the cloud streaming bitrate. Cloud servers may not honor client bitrate hints. Final bitrate is negotiated by Microsoft.',
     Codec: 'Codec',
+    codec_desc:
+      'Auto sends no codec hint — Xbox picks the profile and the perf panel shows what you got. Choose Main or Baseline only if you want to force one.',
+    codec_tips:
+      'Auto: no SDP change. Check Codec in the perf panel after connect.\n\nH264-Main: asks Xbox for Main profile (better detail on most Android devices).\n\nH264-Baseline: asks for Baseline only — use if Main glitches on your device.',
+    codec_h264_main_title: 'H264-Main',
+    codec_h264_baseline_title: 'H264-Baseline',
     'If your device supports newer codecs, it can reduce the video bandwidth requirements':
-      'If your device supports newer codecs, it can reduce the video bandwidth requirements',
+      'Auto sends no codec hint — Xbox picks the profile and the perf panel shows what you got. Choose Main or Baseline only if you want to force one.',
     Vibration: 'Vibration',
     'Video stream format': 'Video aspect ratio',
     'Select video stream format, if you want video fullscreen, please select Stretch or Zoom':
@@ -129,7 +139,14 @@ export default {
     'Changing the region allows you to use XGPU services without a proxy':
       'Changing the region allows you to use XGPU services without a proxy',
     'The signaling server is a server for stream negotiation. If the host cannot connect, please try modifying this option':
-      'The signaling server is used during stream negotiation. If the console or cloud game cannot connect, try changing this option.',
+      'Pick the xCloud datacenter used for stream negotiation. Separate from Set region, which only spoofs login geo.',
+    force_region_ip_desc:
+      'Spoofs X-Forwarded-For on login and xCloud session APIs. Use this to unlock Game Pass in unsupported countries. Does not pick the streaming datacenter — use Signal server (xCloud) for that.',
+    signaling_cloud_desc:
+      'Primary xCloud datacenter for this session. Pair with Region fallback for faster recovery if the primary is congested.',
+    xcloud_auto_fallback_regions_title: 'Region fallback',
+    xcloud_auto_fallback_regions_desc:
+      'Sends all other xCloud datacenters from your token as fallbackRegionNames when starting a session. Helps Microsoft route around a bad primary region.',
     'Prioritize using IPv6 connection': 'Prioritize IPv6 connection',
     'Preferred language of game': 'Preferred language of game',
     'Set language of cloud game': 'Set language of cloud game',
@@ -371,7 +388,7 @@ export default {
     Volume: 'Volume',
     Audio_volume_title: 'Volume control',
     Audio_volume_desc:
-      'If the default maximum volume is not enough, amplify the audio source here. Excessive volume may damage hearing.',
+      'Amplify the audio source. Note: only works on the Web render engine. Has no effect on native render.',
     Audio_stereo_title: 'Stereo output',
     Audio_stereo_desc: 'If your device has audio latency, turn this off.',
     Audio_rumble_title: 'Audio rumble (experimental)',
@@ -451,6 +468,9 @@ export default {
     'Hold Buttons': 'Hold Buttons',
     FSR_desc:
       'Enable FSR (FidelityFX Super Resolution) to improve image clarity without increasing bandwidth. It increases CPU/GPU load and may cause overheating on some devices. Use with care.',
+    'HDR tone mapping': 'HDR tone mapping',
+    hdr_tone_mapping_desc:
+      'Enable software HDR→SDR tone mapping in the FSR renderer. Only takes effect when FSR is on. Enable if the stream source outputs HDR and colors look washed out.',
     fsr_sharpness_title: 'FSR sharpness',
     fsr_sharpness_desc: 'Adjust FSR sharpness',
     'FSR started': 'FSR started',

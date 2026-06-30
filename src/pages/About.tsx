@@ -2,6 +2,7 @@ import React, {useMemo} from 'react';
 import {StyleSheet, View, ScrollView} from 'react-native';
 import {Text, Card, useTheme} from 'react-native-paper';
 import LinkText from '../components/LinkText';
+import pkg from '../../package.json';
 
 function AboutScreen() {
   const theme = useTheme();
@@ -59,7 +60,7 @@ function AboutScreen() {
         <Text
           variant="displaySmall"
           style={[styles.heroTitle, {color: theme.colors.onBackground}]}>
-          XStreaming
+          xstreaming-barbs
         </Text>
         <Text style={subtitleStyle}>
           Open source Xbox & xCloud streaming client
@@ -70,7 +71,7 @@ function AboutScreen() {
             <Text
               variant="labelSmall"
               style={{color: theme.colors.onPrimaryContainer}}>
-              v2.9.0
+              v{pkg.version}
             </Text>
           </View>
         </View>

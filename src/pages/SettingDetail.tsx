@@ -273,6 +273,11 @@ function SettingDetailScreen({navigation, route}) {
       currentMetas.name === 'xcloud_bitrate_mode' ||
       currentMetas.name === 'audio_bitrate_mode'
     ) {
+      const isAudioBitrate = currentMetas.name === 'audio_bitrate_mode';
+      const sliderMin = isAudioBitrate ? 32 : 1;
+      const sliderMax = isAudioBitrate ? 510 : 50;
+      const sliderUnit = isAudioBitrate ? 'kbps' : 'Mbps';
+
       return (
         <>
           <RadioButton.Group onValueChange={val => setValue(val)} value={value}>
@@ -290,15 +295,15 @@ function SettingDetailScreen({navigation, route}) {
           {value === 'custom' && (
             <>
               <Text style={styles.sliderTitle}>
-                {t('Current')}: {value2} Mbps
+                {t('Current')}: {value2} {sliderUnit}
               </Text>
               <Slider
                 style={styles.slider}
                 value={value2}
-                minimumValue={1}
-                maximumValue={50}
-                step={1}
-                lowerLimit={1}
+                minimumValue={sliderMin}
+                maximumValue={sliderMax}
+                step={isAudioBitrate ? 8 : 1}
+                lowerLimit={sliderMin}
                 onValueChange={val => {
                   setValue2(val);
                 }}

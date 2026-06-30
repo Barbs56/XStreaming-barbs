@@ -6,6 +6,10 @@ import TokenStore from '../xal/tokenstore';
 import Msal from '../xal/msal';
 import Xal from '../xal';
 import MsalToken from '../tokens/msaltoken';
+import {
+  getRegionSpoofHeaders,
+  getXCloudFallbackRegionNames,
+} from '../utils/xcloudRegions';
 
 const log = debugFactory('xCloud/index.js');
 
@@ -50,6 +54,7 @@ export default class XcloudApi {
       ...config,
       headers: {
         ...(config.headers || {}),
+        ...getRegionSpoofHeaders(),
         Authorization: 'Bearer ' + this.gsToken,
       },
     };
@@ -219,6 +224,9 @@ export default class XcloudApi {
         },
       });
 
+      const fallbackRegionNames =
+        this.type === 'cloud' ? getXCloudFallbackRegionNames() : [];
+
       const body = JSON.stringify({
         clientSessionId: '',
         titleId: this.type === 'cloud' ? consoleId : '',
@@ -238,7 +246,7 @@ export default class XcloudApi {
           osName,
         },
         serverId: this.type === 'home' ? consoleId : '',
-        fallbackRegionNames: [],
+        fallbackRegionNames,
       });
 
       this.authedPost(`${this.host}/v5/sessions/${this.type}/play`, body, {
