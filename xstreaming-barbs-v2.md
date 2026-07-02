@@ -1,86 +1,109 @@
-# XStreaming-barbs — v2 Plan
+# XStreaming-barbs — v2 Complete
 
-**Status:** Planned (not started)  
+**Status:** Done (2026-06-30) — **2.10.3-barbs** prod-ready for commit  
 **Fork:** `XStreaming-barbs` — Samsung / Snapdragon, native render, Kishi, remote play + xCloud  
-**Baseline:** v1 complete — see `../xstreaming-v1.md` (parent `kishi` folder) or git tag `v1` after push
+**Baseline:** v1 complete — see `xstreaming-barbs-v1.md` or git tag `v1`
 
-> **Scope:** Polish, privacy, observability, and **audio sync**. No codec Auto/High work in v2 (H264-High negotiated but black-screened on native — defer until decode fallback exists).
-
----
-
-## Explicitly out of scope (v2)
-
-| Item | Reason |
-|------|--------|
-| **Auto / H264-High codec path** | High negotiated on native but **black screen** (SDP ok, MediaCodec path failed). Auto “prefer High” would recreate this. Keep **Main / Baseline / Auto-as-today** until reconnect-on-black or decode-safe High exists. |
-| **Browser H264-High wiring** | Defer; native is daily driver. Web render useful for comparison only. |
-| **FSR for WebView path** | Browser has sharpness/display filters only; native FSR stays native-only. |
-| **ICE reconnect / jitter buffer / AV1** | Rejected in v1; unchanged. |
+> **Outbrief:** v2 added observability (LL decoder + audio path in perf panel), privacy (Umeng removed, upstream update checks disabled), production audio tuning (LL + stereo opt-in, audio usage mode), three-tier H.264 codec selection, and two Kishi-critical USB fixes: **selective XInput interface claim** (3.5 mm passthrough in XInput mode) and **manifest USB attach + re-enumeration debounce** (no permission spam on headphone jack). HID+XInput split input path was tried and rejected permanently.
 
 ---
 
-## v2 goals (in build order)
+## Release history (v2 line)
 
-### 1. Low-latency decoder — perf panel debug line only
+| Version | Highlights |
+|---------|------------|
+| **2.10.0-barbs** | v2 core: perf panel LL dec + audio path, Umeng removed, update checks off, audio lab |
+| **2.10.1-barbs** | Audio lab promoted to Settings → Audio; stereo SDP override removed; codec tier labels |
+| **2.10.2-barbs** | **Kishi audio:** `AbstractXboxController` claims XInput interface only — leaves USB audio/HID to OS |
+| **2.10.3-barbs** | **Kishi USB UX:** `MainActivity` manifest attach → auto-grant; detach handler; permission retry on jack re-enumeration |
 
-**Problem:** `native_low_latency_decoder` only applies at cold start via `LowLatencyVideoDecoderFactory`; no UI confirmation if reflection patch actually worked.
-
-**Ship:**
-- One perf panel line: `LL dec: on/off` + `active | inactive | unknown` from native pref + wrapper install status.
-- **No other LL decoder changes in v2.**
-
-**Validate (manual):** Enable toggle → restart → stream → `adb logcat -s LowLatencyDecoder:*`
+**APK:** `android/app/build/outputs/apk/prod/release/app-prod-release.apk`
 
 ---
+
+## v2 goals — shipped
+
+### 1. Low-latency decoder — perf panel
+
+- Perf panel line: `LL dec: on/off` + `active | inactive | unknown`
+- No other LL decoder logic changes in v2
+- **Note:** LL decoder adjusts MediaCodec timing flags (`low-latency`, `allow-frame-drop`, QTI vendor keys) — latency/timing, not source bitrate or resolution
 
 ### 2. Block upstream update checks
 
-**Problem:** `check_update: true` calls **Geocld/XStreaming** GitHub releases and can offer the wrong APK.
-
-**Ship:**
-- Default `check_update: false`.
-- Remove or disable upstream GitHub release check for barbs (no auto-nag, no foreign APK install prompt).
-- Optional: point at barbs-owned releases only if update checks return later.
-
-**Files (expected):** `App.tsx`, `utils/updater.ts`, `settingStore.ts`, `others` settings.
-
----
+- Default `check_update: false`
+- `utils/updater.ts` stubbed — no Geocld/XStreaming GitHub release nag on launch
 
 ### 3. Remove non-official telemetry
 
-**Problem:** Umeng (Chinese mobile analytics) initialized in `MainApplication` — unrelated to Xbox streaming.
+- Umeng removed from `MainApplication.java` + `build.gradle`
+- Fake `addProcessedFrame` telemetry already removed in v1
 
-**Ship:**
-- Remove `UMConfigure.preInit` / `UMConfigure.init`.
-- Remove `com.umeng.umsdk` dependencies from `android/app/build.gradle`.
-- Grep for any other third-party analytics/beacons; remove.
-- **Keep** normal Xbox session traffic (auth, SDP, keepalive) — required to stream.
+### 4. Audio — lab → production
 
-**Already done (v1):** Fake `addProcessedFrame` hardcoded telemetry removed from `NativeStream.tsx`.
+| Setting | Default | Notes |
+|---------|---------|-------|
+| `audio_ll_with_stereo` | **off** (opt-in) | `setUseLowLatency(true)` with stereo when enabled |
+| `audio_usage` | `media` | `GAME` / `MEDIA` / `VOICE` — restart required |
+| Stereo SDP override | **removed** | Was debug-only; prod uses device path only |
+| Perf panel | `Audio: stereo + LL on/off + usage` | Effective path readout |
 
-**Optional (only if using Web render):** Block xCloud client analytics in `android/app/src/main/assets/stream/` bundle — low priority if `render_engine: native` only.
+Subjective validation: LL + stereo improved lip-sync on test device (~10% lower DT in perf panel; fudge factors may not apply at ~5 ms decode).
+
+### 5. Codec tiers (Settings → Display)
+
+| UI label | SDP profile | Role |
+|----------|-------------|------|
+| Auto | (unchanged) | Xbox picks; perf panel shows negotiated profile |
+| H264-Main — highest available | `4d002a` | Daily driver for quality |
+| H264-Constrained Baseline — mid | `42e01f` | Fallback if Main glitches |
+| H264-Baseline — lowest | `42001f` | Maximum compatibility |
+
+**Still out of scope:** H264-High (`64…`) — negotiates but **black screens** on native MediaCodec path.
 
 ---
 
-### 4. Audio sync lab (temporary debug module)
+## Post-v2 USB fixes (2.10.2 / 2.10.3)
 
-**Problem:** Audio delayed vs video. Root suspect: **`setUseLowLatency(true)` only when stereo is OFF** — default `enable_stereo_audio: true` uses `USAGE_MEDIA` path without low-latency playout. **Stereo off = mono — not acceptable as the fix.**
+### Kishi 3.5 mm + XInput (2.10.2)
 
-**Ship:** Debug-only screen (Settings → Debug or “Audio sync lab”) with batch-test toggles; show **effective audio path** summary on perf panel.
+**Problem:** `AbstractXboxController.start()` claimed **all** USB interfaces with `force=true`, including the Kishi’s **USB audio** interface → Android could not route stream audio to the 3.5 mm jack in XInput mode. HID mode worked because the app never claimed XInput.
 
-| Toggle | Purpose |
-|--------|---------|
-| `useLowLatency` playout **independent of stereo** | Test #1 suspect |
-| Audio `USAGE` (`GAME` / `MEDIA` / `VOICE`) | OS buffer behavior |
-| Force stereo SDP on/off | Isolate SDP vs device path (stereo default **on**) |
-| Effective config readout | Perf panel: e.g. `Audio: stereo + LL off + MEDIA` |
+**Fix:** Claim only vendor XInput interfaces (Xbox One subclass 71 / protocol 208; Xbox 360 subclass 93 / protocol 1). Skip audio and HID. Resolve IN/OUT endpoints on the XInput interface, not hardcoded `getInterface(0)`.
 
-**Rules:**
-- Each change that touches `MainApplication` audio setup → **restart required** (same as stereo / LL decoder today).
-- Label all options **experimental**.
-- After finding a winning combo, promote to one production default; remove or hide lab.
+**Validated:** XInput + rumble + 3.5 mm passthrough on Kishi V3 Pro (hardware jack confirmed good).
 
-**Not in first audio batch:** BxC-style combine A/V streams (WebView-only pattern); manual A/V delay slider unless WebRTC exposes playout delay.
+### Headphone jack USB re-enumeration (2.10.3)
+
+**Problem:** Insert/remove 3.5 mm causes USB re-enumeration → new `/dev/bus/usb/…` → `UsbDriverService` called `requestPermission()` every time despite `device_filter.xml`.
+
+**Root cause:** Silent auto-grant only applies when **MainActivity** receives `USB_DEVICE_ATTACHED` via manifest intent filter. Service-only attach path always prompted.
+
+**Fix:**
+- `MainActivity.onCreate` / `onNewIntent` → `onManifestUsbDeviceAttached()`
+- `ACTION_USB_DEVICE_DETACHED` handler — clean controller teardown, track VID/PID for re-enumeration grace window
+- Retry ~5.6 s before `requestPermission()` on manifest attach / recent re-enumeration
+- Dedupe pending permission requests; skip duplicate controller opens
+
+**Not removed:** One-time USB approval on first XInput claim may still appear depending on OEM; jack toggle should not re-prompt.
+
+### Permanently rejected
+
+| Idea | Reason |
+|------|--------|
+| **HID + XInput parallel input** | Double registration, menu/game control chaos — do not revisit |
+
+---
+
+## Explicitly out of scope (v2 — unchanged)
+
+| Item | Reason |
+|------|--------|
+| **Auto / H264-High codec path** | Black screen on native; defer until decode-safe High + reconnect-on-black |
+| **Browser H264-High wiring** | Native is daily driver |
+| **FSR for WebView path** | Web has display filters; native FSR stays native-only |
+| **ICE reconnect / jitter buffer / AV1** | Rejected in v1 |
+| **DualSense “claim all interfaces” cleanup** | Not a daily-driver issue; DS USB override unchanged |
 
 ---
 
@@ -88,31 +111,39 @@
 
 | Topic | Guidance |
 |-------|----------|
-| **Native vs Web** | **Native for play** (~5 ms decode, USB/rumble, codec SDP control). Web/WebView for occasional quality comparison — not daily driver on this device. |
-| **Codec daily use** | **H264-Main** forced or confirmed in perf panel. **Auto** = no SDP change (unchanged). **No High in v2.** |
-| **PC vs phone** | PC web ~1.5 ms decode; phone ~5 ms — both fine. Phone wins input/rumble. |
-| **Better xCloud** | Same API tricks (Edge desktop spoof, regions); barbs wins native stack + Kishi rumble. |
-
----
-
-## Suggested implementation order
-
-1. Perf panel LL dec line  
-2. Nuke Umeng + block upstream updates  
-3. Audio sync lab + perf panel audio path summary  
-4. (Future) Promote winning audio settings to defaults; optional LL dec “inactive” warning in Settings  
+| **Native vs Web** | **Native for play** (~5 ms decode, USB/rumble, codec SDP, FSR). Web for display slider A/B only. |
+| **Codec daily use** | **H264-Main** + perf panel **Codec** line confirmation |
+| **Quality preset** | 1081 (HQ) + H264-Main + FSR + custom host bitrate 25–40 Mbps on good Wi‑Fi |
+| **LL decoder** | Latency/timing knob — not a picture-quality lever |
+| **Kishi** | XInput mode + 2.10.2+ for passthrough audio; 2.10.3+ for jack plug UX |
 
 ---
 
 ## Success criteria (v2)
 
-- [ ] Perf panel shows LL decoder state without logcat  
-- [ ] No Umeng; no upstream XStreaming update prompts  
-- [ ] Audio sync lab usable for A/B; at least one config tested with subjective lip-sync improvement **without disabling stereo**  
-- [ ] Prod release APK builds; version remains `2.9.0-barbs` or bumped as needed  
+- [x] Perf panel shows LL decoder state without logcat
+- [x] No Umeng; no upstream XStreaming update prompts on launch
+- [x] Audio: LL + stereo opt-in + usage mode in Settings → Audio; perf panel audio path
+- [x] Three codec tiers with availability labels
+- [x] Kishi XInput + 3.5 mm passthrough (selective interface claim)
+- [x] Kishi jack re-enumeration without permission spam
+- [x] Prod release APK builds through **2.10.3-barbs**
+
+---
+
+## Deferred cleanup (low priority)
+
+| Item | Notes |
+|------|--------|
+| **`READ_PHONE_STATE` permission** | Umeng leftover |
+| **History screen GitHub fetch** | Manual open only |
+| **`titles.json` jsDelivr CDN** | Catalog enrichment, not streaming |
+| **`REQUEST_INSTALL_PACKAGES`** | Dormant while updater stubbed |
+| **Dead code** | `Input.ts` `addProcessedFrame`; optional USB banner polish |
+| **Web render bundle analytics** | N/A for native daily driver |
 
 ---
 
 ## After v2
 
-Wait for **Microsoft xCloud platform changes** before another big streaming push. Revisit H264-High only with **decode verification + reconnect-on-black** fallback.
+Daily driver: **2.10.3-barbs** on native + Kishi XInput. Next planned work: **native display grading** — see `xstreaming-barbs-v3.md`. H264-High remains deferred until decode-safe path + reconnect-on-black exists.

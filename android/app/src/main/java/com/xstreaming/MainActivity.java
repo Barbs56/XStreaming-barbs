@@ -2,6 +2,7 @@ package com.xstreaming;
 
 import android.app.Activity;
 import android.app.PictureInPictureParams;
+import android.app.Service;
 import android.content.Context;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
@@ -30,9 +31,10 @@ import com.facebook.react.bridge.WritableMap;
 import android.view.View;
 import android.content.ComponentName;
 import android.content.Intent;
-import android.os.IBinder;
-import android.app.Service;
 import android.content.ServiceConnection;
+import android.hardware.usb.UsbDevice;
+import android.hardware.usb.UsbManager;
+import android.os.IBinder;
 import android.view.WindowManager;
 
 import com.xstreaming.input.UsbDriverService;
@@ -654,6 +656,7 @@ public class MainActivity extends ReactActivity implements UsbDriverService.UsbD
   }
 
   private boolean connectedToUsbDriverService = false;
+  private UsbDevice pendingManifestUsbDevice;
   private ControllerHandler controllerHandler;
   private UsbDriverService.UsbDriverBinder usbDriverBinder;
   private final ServiceConnection usbDriverServiceConnection = new ServiceConnection() {
@@ -664,6 +667,7 @@ public class MainActivity extends ReactActivity implements UsbDriverService.UsbD
       usbDriverBinder.setStateListener(MainActivity.this);
       usbDriverBinder.start();
       connectedToUsbDriverService = true;
+      deliverPendingManifestUsbDevice();
     }
 
     @Override
@@ -677,6 +681,44 @@ public class MainActivity extends ReactActivity implements UsbDriverService.UsbD
     if (usbDriverBinder != null) {
       usbDriverBinder.restart();
     }
+  }
+
+  private void deliverPendingManifestUsbDevice() {
+    if (pendingManifestUsbDevice != null && usbDriverBinder != null) {
+      usbDriverBinder.onManifestUsbDeviceAttached(pendingManifestUsbDevice);
+      pendingManifestUsbDevice = null;
+    }
+  }
+
+  private void handleManifestUsbIntent(Intent intent) {
+    if (intent == null || !UsbManager.ACTION_USB_DEVICE_ATTACHED.equals(intent.getAction())) {
+      return;
+    }
+
+    UsbDevice device;
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+      device = intent.getParcelableExtra(UsbManager.EXTRA_DEVICE, UsbDevice.class);
+    } else {
+      device = intent.getParcelableExtra(UsbManager.EXTRA_DEVICE);
+    }
+
+    if (device == null) {
+      return;
+    }
+
+    Log.d("MainActivity", "Manifest USB attach: " + device.getDeviceName());
+    if (usbDriverBinder != null) {
+      usbDriverBinder.onManifestUsbDeviceAttached(device);
+    } else {
+      pendingManifestUsbDevice = device;
+    }
+  }
+
+  @Override
+  public void onNewIntent(Intent intent) {
+    super.onNewIntent(intent);
+    setIntent(intent);
+    handleManifestUsbIntent(intent);
   }
 
   @Override
@@ -700,6 +742,8 @@ public class MainActivity extends ReactActivity implements UsbDriverService.UsbD
     // Start the USB driver
     bindService(new Intent(this, UsbDriverService.class),
             usbDriverServiceConnection, Service.BIND_AUTO_CREATE);
+
+    handleManifestUsbIntent(getIntent());
 
     getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
   }

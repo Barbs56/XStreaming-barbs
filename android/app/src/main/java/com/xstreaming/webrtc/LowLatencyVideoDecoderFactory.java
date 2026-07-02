@@ -35,4 +35,8 @@ public class LowLatencyVideoDecoderFactory implements VideoDecoderFactory {
     public VideoCodecInfo[] getSupportedCodecs() {
         return delegate.getSupportedCodecs();
     }
+
+    public static String getWrapperStatus() {
+        return LowLatencyVideoDecoder.getWrapperStatus();
+    }
 }

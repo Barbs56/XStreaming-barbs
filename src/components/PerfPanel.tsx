@@ -6,7 +6,7 @@ import {getSettings} from '../store/settingStore';
 import {getXcloudRegionFlag} from '../common/settings/xcloud';
 import {getActiveXCloudRegionLabel} from '../utils/xcloudRegions';
 
-const {BatteryModule} = NativeModules;
+const {BatteryModule, AudioSettingModule} = NativeModules;
 
 type Props = {
   performance: any;
@@ -20,7 +20,14 @@ const PerfPanel: React.FC<Props> = ({performance = {}, streamType, inputRate, in
   const {t} = useTranslation();
   const settings = getSettings();
   const [battery, setBattery] = React.useState(100);
+  const [nativeStatus, setNativeStatus] = React.useState<{
+    llDecoderPref?: boolean;
+    llDecoderFactory?: boolean;
+    llDecoderWrapper?: string;
+    audioPath?: string;
+  }>({});
   const batteryInterval = React.useRef<any>(null);
+  const nativeStatusInterval = React.useRef<any>(null);
 
   const isHorizon = settings.performance_style;
   const xcloudDatacenter =
@@ -49,8 +56,21 @@ const PerfPanel: React.FC<Props> = ({performance = {}, streamType, inputRate, in
     // Catch battery every 2 mins
     batteryInterval.current = setInterval(getBattery, 2 * 60 * 1000);
 
+    const refreshNativeStatus = () => {
+      AudioSettingModule?.getStreamingNativeStatus?.()
+        .then((status: any) => {
+          if (status) {
+            setNativeStatus(status);
+          }
+        })
+        .catch(() => {});
+    };
+    refreshNativeStatus();
+    nativeStatusInterval.current = setInterval(refreshNativeStatus, 3000);
+
     return () => {
       batteryInterval.current && clearInterval(batteryInterval.current);
+      nativeStatusInterval.current && clearInterval(nativeStatusInterval.current);
     };
   }, []);
 
@@ -76,6 +96,18 @@ const PerfPanel: React.FC<Props> = ({performance = {}, streamType, inputRate, in
         resolutionText = resolutionText + '(FSR)';
       }
     }
+  }
+
+  let llDecoderLine = '';
+  if (nativeStatus.llDecoderPref !== undefined) {
+    const pref = nativeStatus.llDecoderPref ? 'on' : 'off';
+    let state = nativeStatus.llDecoderWrapper || 'unknown';
+    if (!nativeStatus.llDecoderPref) {
+      state = 'inactive';
+    } else if (!nativeStatus.llDecoderFactory) {
+      state = 'inactive';
+    }
+    llDecoderLine = `LL dec: ${pref} / ${state}`;
   }
 
   return (
@@ -120,6 +152,22 @@ const PerfPanel: React.FC<Props> = ({performance = {}, streamType, inputRate, in
           <View>
             <Text style={styles.text}>
               {`Codec: ${negotiatedCodec}`}
+              {isHorizon ? ' | ' : ''}
+            </Text>
+          </View>
+        ) : null}
+        {llDecoderLine ? (
+          <View>
+            <Text style={styles.text}>
+              {llDecoderLine}
+              {isHorizon ? ' | ' : ''}
+            </Text>
+          </View>
+        ) : null}
+        {nativeStatus.audioPath ? (
+          <View>
+            <Text style={styles.text}>
+              {`Audio: ${nativeStatus.audioPath}`}
               {isHorizon ? ' | ' : ''}
             </Text>
           </View>

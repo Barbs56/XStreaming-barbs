@@ -98,13 +98,23 @@ export default {
       'Set the cloud streaming bitrate. Cloud servers may not honor client bitrate hints. Final bitrate is negotiated by Microsoft.',
     Codec: 'Codec',
     codec_desc:
-      'Auto sends no codec hint — Xbox picks the profile and the perf panel shows what you got. Choose Main or Baseline only if you want to force one.',
+      'Auto sends no codec hint — Xbox picks the profile and the perf panel shows what you got. Force a tier only if you want a specific profile.',
     codec_tips:
-      'Auto: no SDP change. Check Codec in the perf panel after connect.\n\nH264-Main: asks Xbox for Main profile (better detail on most Android devices).\n\nH264-Baseline: asks for Baseline only — use if Main glitches on your device.',
-    codec_h264_main_title: 'H264-Main',
-    codec_h264_baseline_title: 'H264-Baseline',
+      'Auto: no SDP change. Check Codec in the perf panel after connect.\n\nH264-Main — highest available: best detail on most Android devices.\n\nH264-Constrained Baseline — mid available: middle tier if Main glitches.\n\nH264-Baseline — lowest available: most compatible, lowest quality tier.',
+    codec_h264_main_title: 'H264-Main — highest available',
+    codec_h264_constrained_title: 'H264-Constrained Baseline — mid available',
+    codec_h264_baseline_title: 'H264-Baseline — lowest available',
+    audio_ll_stereo_title: 'Low-latency audio (stereo)',
+    audio_ll_stereo_desc:
+      'Use a smaller audio playout buffer while stereo is on. Improves lip-sync on most devices. Restart required.',
+    audio_usage_title: 'Audio mode',
+    audio_usage_desc:
+      'How Android treats the stream: MEDIA (default), GAME, or VOICE. Affects OS mixing and interruptions. Restart required.',
+    audio_restart_tip: 'Restart the app after changing this option.',
+    'Barbs fork: upstream XStreaming update checks are disabled':
+      'Barbs fork: upstream XStreaming update checks are disabled',
     'If your device supports newer codecs, it can reduce the video bandwidth requirements':
-      'Auto sends no codec hint — Xbox picks the profile and the perf panel shows what you got. Choose Main or Baseline only if you want to force one.',
+      'Auto sends no codec hint — Xbox picks the profile and the perf panel shows what you got. Force a tier only if you want a specific profile.',
     Vibration: 'Vibration',
     'Video stream format': 'Video aspect ratio',
     'Select video stream format, if you want video fullscreen, please select Stretch or Zoom':
@@ -390,7 +400,8 @@ export default {
     Audio_volume_desc:
       'Amplify the audio source. Note: only works on the Web render engine. Has no effect on native render.',
     Audio_stereo_title: 'Stereo output',
-    Audio_stereo_desc: 'If your device has audio latency, turn this off.',
+    Audio_stereo_desc:
+      'Stereo Opus over the stream. Keep enabled for spatial / Atmos-for-headphones mixes. Mono only if a device requires it.',
     Audio_rumble_title: 'Audio rumble (experimental)',
     Audio_rumble_desc:
       'When enabled, the controller vibrates when audio exceeds a threshold.',

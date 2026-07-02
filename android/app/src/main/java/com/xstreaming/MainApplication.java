@@ -8,7 +8,6 @@ import com.facebook.react.ReactPackage;
 import com.facebook.react.defaults.DefaultNewArchitectureEntryPoint;
 import com.facebook.react.defaults.DefaultReactNativeHost;
 import com.facebook.soloader.SoLoader;
-import com.umeng.commonsdk.UMConfigure;
 
 import com.oney.WebRTCModule.WebRTCModuleOptions;
 import com.oney.WebRTCModule.EglUtils;
@@ -86,12 +85,14 @@ public class MainApplication extends Application implements ReactApplication {
     EglBase.Context eglContext = EglUtils.getRootEglBaseContext();
     options.videoEncoderFactory = new H264AndSoftwareVideoEncoderFactory(eglContext);
     if (LowLatencyDecoderConfig.isEnabled(this)) {
+        LowLatencyDecoderConfig.markFactoryInstalled();
         options.videoDecoderFactory = new LowLatencyVideoDecoderFactory(eglContext);
     }
 
     boolean stereoEnabled = AudioConfig.isStereoEnabled(this);
+    boolean useLowLatency = AudioConfig.shouldUseLowLatencyPlayout(this);
     AudioAttributes audioAttributes = new AudioAttributes.Builder()
-          .setUsage(AudioAttributes.USAGE_MEDIA)
+          .setUsage(AudioConfig.getAudioUsage(this))
           .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
           .build();
 
@@ -106,15 +107,16 @@ public class MainApplication extends Application implements ReactApplication {
               .setUseStereoOutput(true);
     } else {
         audioDeviceModuleBuilder
-              .setUseLowLatency(true)
               .setUseStereoInput(false)
               .setUseStereoOutput(false);
     }
 
+    if (useLowLatency) {
+        audioDeviceModuleBuilder.setUseLowLatency(true);
+    }
+
     options.audioDeviceModule = audioDeviceModuleBuilder.createAudioDeviceModule();
 
-    UMConfigure.preInit(this,"66ab42a4192e0574e75249b9","XStreaming");
-    UMConfigure.init(this, "66ab42a4192e0574e75249b9", "XStreaming", UMConfigure.DEVICE_TYPE_PHONE, "");
     if (BuildConfig.IS_NEW_ARCHITECTURE_ENABLED) {
       // If you opted-in for the New Architecture, we load the native entry point for this app.
       DefaultNewArchitectureEntryPoint.load();

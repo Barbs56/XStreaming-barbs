@@ -12,6 +12,11 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 
 public abstract class AbstractXboxController extends AbstractController {
+    private static final int XB1_IFACE_SUBCLASS = 71;
+    private static final int XB1_IFACE_PROTOCOL = 208;
+    private static final int XB360_IFACE_SUBCLASS = 93;
+    private static final int XB360_IFACE_PROTOCOL = 1;
+
     protected final UsbDevice device;
     protected final UsbDeviceConnection connection;
 
@@ -19,6 +24,7 @@ public abstract class AbstractXboxController extends AbstractController {
     private boolean stopped;
 
     protected UsbEndpoint inEndpt, outEndpt;
+    private UsbInterface claimedXinputInterface;
 
     public AbstractXboxController(UsbDevice device, UsbDeviceConnection connection, int deviceId, UsbDriverListener listener) {
         super(deviceId, listener, device.getVendorId(), device.getProductId());
@@ -93,19 +99,59 @@ public abstract class AbstractXboxController extends AbstractController {
         };
     }
 
-    public boolean start() {
-        // Force claim all interfaces
-        for (int i = 0; i < device.getInterfaceCount(); i++) {
-            UsbInterface iface = device.getInterface(i);
-
-            if (!connection.claimInterface(iface, true)) {
-                Log.d("UsbDriverService AbstractXboxController.java", "Failed to claim interfaces");
-                return false;
-            }
+    private static boolean isXinputGamepadInterface(UsbInterface iface) {
+        if (iface.getInterfaceClass() != UsbConstants.USB_CLASS_VENDOR_SPEC) {
+            return false;
         }
 
-        // Find the endpoints
-        UsbInterface iface = device.getInterface(0);
+        int subclass = iface.getInterfaceSubclass();
+        int protocol = iface.getInterfaceProtocol();
+        return (subclass == XB1_IFACE_SUBCLASS && protocol == XB1_IFACE_PROTOCOL) ||
+                (subclass == XB360_IFACE_SUBCLASS && protocol == XB360_IFACE_PROTOCOL);
+    }
+
+    private static UsbInterface findXinputInterface(UsbDevice device) {
+        for (int i = 0; i < device.getInterfaceCount(); i++) {
+            UsbInterface iface = device.getInterface(i);
+            if (isXinputGamepadInterface(iface)) {
+                return iface;
+            }
+        }
+        return null;
+    }
+
+    public boolean start() {
+        // Claim only the XInput gamepad interface. Composite devices like Razer Kishi
+        // also expose USB audio (and sometimes HID) interfaces — claiming those with
+        // force=true blocks 3.5 mm passthrough audio routing in Android.
+        UsbInterface xinputIface = findXinputInterface(device);
+        if (xinputIface == null) {
+            Log.d("UsbDriverService AbstractXboxController.java", "No XInput interface found");
+            return false;
+        }
+
+        for (int i = 0; i < device.getInterfaceCount(); i++) {
+            UsbInterface iface = device.getInterface(i);
+            if (!isXinputGamepadInterface(iface)) {
+                Log.d("UsbDriverService AbstractXboxController.java",
+                        "Skipping non-XInput interface " + i +
+                                " class=0x" + Integer.toHexString(iface.getInterfaceClass()) +
+                                " subclass=0x" + Integer.toHexString(iface.getInterfaceSubclass()) +
+                                " protocol=0x" + Integer.toHexString(iface.getInterfaceProtocol()));
+                continue;
+            }
+
+            if (!connection.claimInterface(iface, true)) {
+                Log.d("UsbDriverService AbstractXboxController.java", "Failed to claim XInput interface " + i);
+                return false;
+            }
+
+            claimedXinputInterface = iface;
+            Log.d("UsbDriverService AbstractXboxController.java", "Claimed XInput interface " + i);
+        }
+
+        // Find the endpoints on the claimed XInput interface
+        UsbInterface iface = xinputIface;
         for (int i = 0; i < iface.getEndpointCount(); i++) {
             UsbEndpoint endpt = iface.getEndpoint(i);
             if (endpt.getDirection() == UsbConstants.USB_DIR_IN) {

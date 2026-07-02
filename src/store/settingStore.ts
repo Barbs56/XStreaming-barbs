@@ -31,6 +31,8 @@ export type Settings = {
   audio_bitrate_mode: string;
   audio_bitrate: number | string;
   enable_stereo_audio: boolean;
+  audio_ll_with_stereo: boolean;
+  audio_usage: 'media' | 'game' | 'voice';
   enable_audio_control: boolean;
   enable_audio_rumble: boolean;
   audio_rumble_threshold: number;
@@ -112,6 +114,8 @@ const defaultSettings: Settings = {
   audio_bitrate_mode: 'auto',
   audio_bitrate: 128,
   enable_stereo_audio: true,
+  audio_ll_with_stereo: false,
+  audio_usage: 'media',
   enable_audio_control: false,
   enable_audio_rumble: false,
   audio_rumble_threshold: 20,
@@ -161,7 +165,7 @@ const defaultSettings: Settings = {
   right_trigger_type: 0,
   right_trigger_effects: [],
   ipv6: false,
-  check_update: true,
+  check_update: false,
   power_on: false,
   use_inner_turn_server: false,
   server_url: '',
@@ -205,6 +209,10 @@ export const saveSettings = (settings: Settings) => {
     );
     NativeModules.AudioSettingModule?.setLowLatencyDecoderEnabled?.(
       !!totalSettings.native_low_latency_decoder,
+    );
+    NativeModules.AudioSettingModule?.setAudioLabConfig?.(
+      !!totalSettings.audio_ll_with_stereo,
+      totalSettings.audio_usage || 'media',
     );
   } catch (error) {
     log.warn('sync native settings failed:', error);

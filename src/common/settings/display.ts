@@ -105,7 +105,8 @@ const display = [
     data: [
       {value: '', text: t('Auto')},
       {value: 'video/H264-42e', text: t('codec_h264_main_title')},
-      {value: 'video/H264-420', text: t('codec_h264_baseline_title')},
+      {value: 'video/H264-420', text: t('codec_h264_constrained_title')},
+      {value: 'video/H264-low', text: t('codec_h264_baseline_title')},
     ],
   },
   // {

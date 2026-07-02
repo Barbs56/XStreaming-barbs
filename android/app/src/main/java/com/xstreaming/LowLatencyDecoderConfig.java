@@ -6,6 +6,7 @@ import android.content.SharedPreferences;
 public final class LowLatencyDecoderConfig {
     private static final String PREF_NAME = "xstreaming_low_latency_decoder_config";
     private static final String KEY_ENABLED = "native_low_latency_decoder";
+    private static volatile boolean factoryInstalled = false;
 
     private LowLatencyDecoderConfig() {}
 
@@ -17,5 +18,13 @@ public final class LowLatencyDecoderConfig {
     public static void setEnabled(Context context, boolean enabled) {
         SharedPreferences preferences = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
         preferences.edit().putBoolean(KEY_ENABLED, enabled).apply();
+    }
+
+    public static void markFactoryInstalled() {
+        factoryInstalled = true;
+    }
+
+    public static boolean wasFactoryInstalled() {
+        return factoryInstalled;
     }
 }

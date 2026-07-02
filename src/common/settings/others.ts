@@ -17,7 +17,7 @@ const others = [
     name: 'check_update',
     type: 'radio',
     title: t('Auto check update'),
-    description: t('Whether check XStreaming updates automatically'),
+    description: t('Barbs fork: upstream XStreaming update checks are disabled'),
     data: [
       {value: true, text: t('Enable')},
       {value: false, text: t('Disable')},

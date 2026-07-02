@@ -85,12 +85,12 @@ android {
         }
     }
     defaultConfig {
-        versionCode 2
+        versionCode 6
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
 //        applicationId "com.gamepass"
 //        versionCode 1999999999
-        versionName "2.9.0-barbs"
+        versionName "2.10.3-barbs"
         ndk {
             abiFilters(*xstreamingTargetAbis)
         }
@@ -171,9 +171,6 @@ dependencies {
 
     implementation project(':react-native-splash-screen')
 
-    // umeng
-    implementation  'com.umeng.umsdk:common:9.4.7'// required
-    implementation  'com.umeng.umsdk:asms:1.4.1'// required
 
     debugImplementation("com.facebook.flipper:flipper:${FLIPPER_VERSION}")
     debugImplementation("com.facebook.flipper:flipper-network-plugin:${FLIPPER_VERSION}") {

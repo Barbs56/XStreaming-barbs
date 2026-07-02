@@ -25,6 +25,29 @@ const audio = [
     ],
   },
   {
+    name: 'audio_ll_with_stereo',
+    type: 'radio',
+    title: t('audio_ll_stereo_title'),
+    description: t('audio_ll_stereo_desc'),
+    tips: t('audio_restart_tip'),
+    data: [
+      {value: false, text: t('Disable')},
+      {value: true, text: t('Enable')},
+    ],
+  },
+  {
+    name: 'audio_usage',
+    type: 'radio',
+    title: t('audio_usage_title'),
+    description: t('audio_usage_desc'),
+    tips: t('audio_restart_tip'),
+    data: [
+      {value: 'media', text: 'MEDIA'},
+      {value: 'game', text: 'GAME'},
+      {value: 'voice', text: 'VOICE'},
+    ],
+  },
+  {
     name: 'enable_audio_control',
     type: 'radio',
     title: t('Audio_volume_title'),

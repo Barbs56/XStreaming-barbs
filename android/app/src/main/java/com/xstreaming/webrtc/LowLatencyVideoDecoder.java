@@ -21,11 +21,21 @@ class LowLatencyVideoDecoder implements VideoDecoder {
     private static final String TAG = "LowLatencyDecoder";
     private static final int OPERATING_RATE = 0x7FFF;
 
+    static final String WRAPPER_UNKNOWN = "unknown";
+    static final String WRAPPER_ACTIVE = "active";
+    static final String WRAPPER_INACTIVE = "inactive";
+
+    private static volatile String wrapperStatus = WRAPPER_UNKNOWN;
+
     private final VideoDecoder delegate;
     private boolean patched;
 
     LowLatencyVideoDecoder(VideoDecoder delegate) {
         this.delegate = delegate;
+    }
+
+    static String getWrapperStatus() {
+        return wrapperStatus;
     }
 
     @Override
@@ -59,6 +69,7 @@ class LowLatencyVideoDecoder implements VideoDecoder {
             Field factoryField = findMediaCodecWrapperFactoryField(delegate.getClass());
             if (factoryField == null) {
                 Log.w(TAG, "MediaCodecWrapperFactory field not found on " + delegate.getClass().getName());
+                wrapperStatus = WRAPPER_INACTIVE;
                 return;
             }
 
@@ -66,6 +77,7 @@ class LowLatencyVideoDecoder implements VideoDecoder {
             Object originalFactory = factoryField.get(delegate);
             if (originalFactory == null) {
                 Log.w(TAG, "MediaCodecWrapperFactory is null on " + delegate.getClass().getName());
+                wrapperStatus = WRAPPER_INACTIVE;
                 return;
             }
 
@@ -76,8 +88,10 @@ class LowLatencyVideoDecoder implements VideoDecoder {
                     new MediaCodecWrapperFactoryHandler(originalFactory)
             );
             factoryField.set(delegate, proxyFactory);
+            wrapperStatus = WRAPPER_ACTIVE;
             Log.i(TAG, "Installed low latency MediaCodec wrapper for " + delegate.getClass().getName());
         } catch (Throwable tr) {
+            wrapperStatus = WRAPPER_INACTIVE;
             Log.w(TAG, "Failed to install low latency MediaCodec wrapper.", tr);
         }
     }

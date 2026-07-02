@@ -1512,6 +1512,7 @@ export function NativeStreamScreenBase({
         const profileByCodec: Record<string, string> = {
           'video/H264-42e': '4d002a',
           'video/H264-420': '42e01f',
+          'video/H264-low': '42001f',
         };
         const profile = profileByCodec[_settings.codec];
         if (!profile) {
@@ -1587,7 +1588,7 @@ export function NativeStreamScreenBase({
                               const p = fmtp[1].toLowerCase();
                               if (p.startsWith('64')) { setNegotiatedCodec('H264-High'); }
                               else if (p.startsWith('4d')) { setNegotiatedCodec('H264-Main'); }
-                              else if (p.startsWith('42e')) { setNegotiatedCodec('H264-Baseline'); }
+                              else if (p.startsWith('42e')) { setNegotiatedCodec('H264-Constrained'); }
                               else if (p.startsWith('420')) { setNegotiatedCodec('H264-Baseline'); }
                               else { setNegotiatedCodec('H264'); }
                             } else { setNegotiatedCodec('H264'); }

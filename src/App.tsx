@@ -233,6 +233,10 @@ function App() {
   });
 
   React.useEffect(() => {
+    saveSettings(getSettings());
+  }, []);
+
+  React.useEffect(() => {
     const subscription = DeviceEventEmitter.addListener(
       UPDATE_PROGRESS_EVENT,
       (event: any) => {

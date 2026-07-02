@@ -211,7 +211,9 @@ function SettingDetailScreen({navigation, route}) {
       clearXcloudData();
     } else if (
       current === 'enable_stereo_audio' ||
-      current === 'native_low_latency_decoder'
+      current === 'native_low_latency_decoder' ||
+      current === 'audio_ll_with_stereo' ||
+      current === 'audio_usage'
     ) {
       shouldRestart = true;
     } else if (current === 'xhome_bitrate_mode') {

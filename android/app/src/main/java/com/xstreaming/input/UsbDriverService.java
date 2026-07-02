@@ -14,14 +14,16 @@ import android.os.Binder;
 import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
+import android.os.Looper;
+import android.os.SystemClock;
 import android.util.Log;
 import android.view.InputDevice;
-import android.widget.Toast;
 
 import com.xstreaming.UsbRumbleManager;
 
-import java.io.File;
 import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.Set;
 
 public class UsbDriverService extends Service implements UsbDriverListener {
     private static final String ACTION_USB_PERMISSION =
@@ -32,11 +34,20 @@ public class UsbDriverService extends Service implements UsbDriverListener {
     private final UsbEventReceiver receiver = new UsbEventReceiver();
     private final UsbDriverBinder binder = new UsbDriverBinder();
 
+    private static final long ATTACH_DEBOUNCE_MS = 1000;
+    private static final long REENUM_GRACE_MS = 8000;
+    private static final long[] PERMISSION_RETRY_DELAYS_MS = {100, 300, 700, 1500, 3000};
+
     private final ArrayList<AbstractController> controllers = new ArrayList<>();
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private final Set<String> pendingPermissionDevices = new HashSet<>();
 
     private UsbDriverListener listener;
     private UsbDriverStateListener stateListener;
     private int nextDeviceId;
+    private int lastDetachedVendorId = -1;
+    private int lastDetachedProductId = -1;
+    private long lastDetachedUptimeMs = 0;
 
     @Override
     public void reportControllerState(int controllerId, int buttonFlags, float leftStickX, float leftStickY,
@@ -56,7 +67,9 @@ public class UsbDriverService extends Service implements UsbDriverListener {
         // Call through to the client's listener
         if (listener != null) {
             listener.deviceRemoved(controller);
-            UsbRumbleManager.setHasValidUsbDevice(false);
+            if (controllers.isEmpty()) {
+                UsbRumbleManager.setHasValidUsbDevice(false);
+            }
         }
     }
 
@@ -75,37 +88,35 @@ public class UsbDriverService extends Service implements UsbDriverListener {
         public void onReceive(Context context, Intent intent) {
             String action = intent.getAction();
 
-            // Initial attachment broadcast
             if (action.equals(UsbManager.ACTION_USB_DEVICE_ATTACHED)) {
-                final UsbDevice device = intent.getParcelableExtra(UsbManager.EXTRA_DEVICE);
+                final UsbDevice device = getUsbDeviceExtra(intent);
+                if (device == null) {
+                    return;
+                }
 
-                // shouldClaimDevice() looks at the kernel's enumerated input
-                // devices to make its decision about whether to prompt to take
-                // control of the device. The kernel bringing up the input stack
-                // may race with this callback and cause us to prompt when the
-                // kernel is capable of running the device. Let's post a delayed
-                // message to process this state change to allow the kernel
-                // some time to bring up the stack.
-                new Handler().postDelayed(new Runnable() {
-                    @Override
-                    public void run() {
-                        // Continue the state machine
-                        handleUsbDeviceState(device);
-                    }
-                }, 1000);
+                // Let the kernel finish re-enumeration (headphone jack on Kishi, etc.)
+                handler.postDelayed(() -> handleUsbDeviceState(device, false), ATTACH_DEBOUNCE_MS);
             }
-            // Subsequent permission dialog completion intent
+            else if (action.equals(UsbManager.ACTION_USB_DEVICE_DETACHED)) {
+                UsbDevice device = getUsbDeviceExtra(intent);
+                if (device != null) {
+                    handleUsbDeviceDetached(device);
+                }
+            }
             else if (action.equals(ACTION_USB_PERMISSION)) {
-                UsbDevice device = intent.getParcelableExtra(UsbManager.EXTRA_DEVICE);
+                UsbDevice device = getUsbDeviceExtra(intent);
 
-                // Permission dialog is now closed
+                if (device != null) {
+                    pendingPermissionDevices.remove(device.getDeviceName());
+                }
+
                 if (stateListener != null) {
                     stateListener.onUsbPermissionPromptCompleted();
                 }
 
-                // If we got this far, we've already found we're able to handle this device
-                if (intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false)) {
-                    handleUsbDeviceState(device);
+                if (device != null &&
+                        intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false)) {
+                    openControllerForDevice(device);
                 }
             }
         }
@@ -145,97 +156,213 @@ public class UsbDriverService extends Service implements UsbDriverListener {
             UsbDriverService.this.stop();
             UsbDriverService.this.start();
         }
+
+        /**
+         * Called when MainActivity receives USB_DEVICE_ATTACHED via the manifest
+         * intent filter. That path auto-grants permission for devices in device_filter.xml
+         * without showing the system dialog — but only if we open through the Activity.
+         */
+        public void onManifestUsbDeviceAttached(UsbDevice device) {
+            if (device == null) {
+                return;
+            }
+            Log.d("UsbDriverService", "Manifest USB attach: " + device.getDeviceName());
+            handleUsbDeviceState(device, true);
+        }
     }
 
-    private void handleUsbDeviceState(UsbDevice device) {
-        // Are we able to operate it?
-
-        // Open usb gamepad
-        boolean bindAllUsb = UsbRumbleManager.getBindUsbDevice();
-
-        Log.d("UsbDriverService", "shouldClaimDevice: " + shouldClaimDevice(device, bindAllUsb));
-        if (shouldClaimDevice(device, bindAllUsb)) {
-            // Do we have permission yet?
-            if (!usbManager.hasPermission(device)) {
-                // Let's ask for permission
-                try {
-                    // Tell the state listener that we're about to display a permission dialog
-                    if (stateListener != null) {
-                        stateListener.onUsbPermissionPromptStarting();
-                    }
-
-                    int intentFlags = 0;
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                        // This PendingIntent must be mutable to allow the framework to populate EXTRA_DEVICE and EXTRA_PERMISSION_GRANTED.
-                        intentFlags |= PendingIntent.FLAG_MUTABLE;
-                    }
-
-                    // This function is not documented as throwing any exceptions (denying access
-                    // is indicated by calling the PendingIntent with a false result). However,
-                    // Samsung Knox has some policies which block this request, but rather than
-                    // just returning a false result or returning 0 enumerated devices,
-                    // they throw an undocumented SecurityException from this call, crashing
-                    // the whole app. :(
-
-                    // Use an explicit intent to activate our unexported broadcast receiver, as required on Android 14+
-                    Intent i = new Intent(ACTION_USB_PERMISSION);
-                    i.setPackage(getPackageName());
-
-                    usbManager.requestPermission(device, PendingIntent.getBroadcast(UsbDriverService.this, 0, i, intentFlags));
-                } catch (SecurityException e) {
-                    Log.d("UsbDriverService", "handleUsbDeviceState error：" + e);
-                    if (stateListener != null) {
-                        stateListener.onUsbPermissionPromptCompleted();
-                    }
-                }
-                return;
-            }
-
-            // Open the device
-            UsbDeviceConnection connection = usbManager.openDevice(device);
-            if (connection == null) {
-                Log.d("UsbDriverService", "Unable to open USB device: "+device.getDeviceName());
-                return;
-            }
-
-
-            AbstractController controller;
-
-            if (XboxOneController.canClaimDevice(device)) {
-                Log.d("UsbDriverService", "XboxOneController");
-                UsbRumbleManager.setUsbController("XboxOneController");
-                controller = new XboxOneController(device, connection, nextDeviceId++, this);
-            }
-            else if (Xbox360Controller.canClaimDevice(device)) {
-                Log.d("UsbDriverService", "Xbox360Controller");
-                UsbRumbleManager.setUsbController("Xbox360Controller");
-                controller = new Xbox360Controller(device, connection, nextDeviceId++, this);
-            }
-            else if (Xbox360WirelessDongle.canClaimDevice(device)) {
-                Log.d("UsbDriverService", "Xbox360WirelessDongle");
-                UsbRumbleManager.setUsbController("Xbox360WirelessDongle");
-                controller = new Xbox360WirelessDongle(device, connection, nextDeviceId++, this);
-            }
-            else if (DualSenseController.canClaimDevice(device)) {
-                Log.d("UsbDriverService", "DualSenseController");
-                UsbRumbleManager.setUsbController("DualSenseController");
-                controller = new DualSenseController(device, connection, nextDeviceId++, this);
-            }
-            else {
-                // Unreachable
-                return;
-            }
-
-            // Start the controller
-            if (!controller.start()) {
-                connection.close();
-                return;
-            }
-
-            // Add this controller to the list
-            UsbRumbleManager.setHasValidUsbDevice(true);
-            controllers.add(controller);
+    private static UsbDevice getUsbDeviceExtra(Intent intent) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            return intent.getParcelableExtra(UsbManager.EXTRA_DEVICE, UsbDevice.class);
         }
+        return intent.getParcelableExtra(UsbManager.EXTRA_DEVICE);
+    }
+
+    private boolean isRecentReenumeration(UsbDevice device) {
+        if (lastDetachedVendorId < 0) {
+            return false;
+        }
+        long elapsed = SystemClock.uptimeMillis() - lastDetachedUptimeMs;
+        return elapsed >= 0 && elapsed <= REENUM_GRACE_MS &&
+                device.getVendorId() == lastDetachedVendorId &&
+                device.getProductId() == lastDetachedProductId;
+    }
+
+    private boolean hasActiveControllerFor(UsbDevice device) {
+        for (AbstractController controller : controllers) {
+            if (controller.getVendorId() == device.getVendorId() &&
+                    controller.getProductId() == device.getProductId()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void handleUsbDeviceDetached(UsbDevice device) {
+        Log.d("UsbDriverService", "USB detached: " + device.getDeviceName());
+        lastDetachedVendorId = device.getVendorId();
+        lastDetachedProductId = device.getProductId();
+        lastDetachedUptimeMs = SystemClock.uptimeMillis();
+        pendingPermissionDevices.remove(device.getDeviceName());
+
+        for (int i = controllers.size() - 1; i >= 0; i--) {
+            AbstractController controller = controllers.get(i);
+            if (controller.getVendorId() == device.getVendorId() &&
+                    controller.getProductId() == device.getProductId()) {
+                controllers.remove(i);
+                controller.stop();
+            }
+        }
+
+        if (controllers.isEmpty()) {
+            UsbRumbleManager.setHasValidUsbDevice(false);
+        }
+    }
+
+    private void handleUsbDeviceState(UsbDevice device, boolean fromManifestAttach) {
+        if (device == null) {
+            return;
+        }
+
+        boolean bindAllUsb = UsbRumbleManager.getBindUsbDevice();
+        if (!shouldClaimDevice(device, bindAllUsb)) {
+            return;
+        }
+
+        if (hasActiveControllerFor(device)) {
+            Log.d("UsbDriverService", "Controller already active for " + device.getDeviceName());
+            return;
+        }
+
+        Log.d("UsbDriverService", "handleUsbDeviceState: " + device.getDeviceName() +
+                " manifest=" + fromManifestAttach + " reenum=" + isRecentReenumeration(device));
+
+        if (usbManager.hasPermission(device)) {
+            openControllerForDevice(device);
+            return;
+        }
+
+        // Headphone jack re-enumeration and manifest USB_DEVICE_ATTACHED can auto-grant
+        // permission via device_filter.xml. Retry briefly before showing the dialog.
+        if (fromManifestAttach || isRecentReenumeration(device)) {
+            waitForPermissionThenOpen(device, 0, true);
+            return;
+        }
+
+        requestPermissionForDevice(device);
+    }
+
+    private void waitForPermissionThenOpen(UsbDevice device, int attempt, boolean allowPromptAfterRetries) {
+        if (hasActiveControllerFor(device)) {
+            return;
+        }
+
+        if (usbManager.hasPermission(device)) {
+            openControllerForDevice(device);
+            return;
+        }
+
+        if (attempt >= PERMISSION_RETRY_DELAYS_MS.length) {
+            if (allowPromptAfterRetries) {
+                requestPermissionForDevice(device);
+            } else {
+                Log.d("UsbDriverService", "Permission still missing after retries for " + device.getDeviceName());
+            }
+            return;
+        }
+
+        handler.postDelayed(
+                () -> waitForPermissionThenOpen(device, attempt + 1, allowPromptAfterRetries),
+                PERMISSION_RETRY_DELAYS_MS[attempt]);
+    }
+
+    private void requestPermissionForDevice(UsbDevice device) {
+        String deviceName = device.getDeviceName();
+        if (pendingPermissionDevices.contains(deviceName)) {
+            Log.d("UsbDriverService", "Permission request already pending for " + deviceName);
+            return;
+        }
+
+        try {
+            if (stateListener != null) {
+                stateListener.onUsbPermissionPromptStarting();
+            }
+
+            int intentFlags = 0;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                intentFlags |= PendingIntent.FLAG_MUTABLE;
+            }
+
+            Intent i = new Intent(ACTION_USB_PERMISSION);
+            i.setPackage(getPackageName());
+
+            pendingPermissionDevices.add(deviceName);
+            usbManager.requestPermission(
+                    device,
+                    PendingIntent.getBroadcast(
+                            UsbDriverService.this,
+                            device.getDeviceId(),
+                            i,
+                            intentFlags));
+        } catch (SecurityException e) {
+            pendingPermissionDevices.remove(deviceName);
+            Log.d("UsbDriverService", "requestPermission error: " + e);
+            if (stateListener != null) {
+                stateListener.onUsbPermissionPromptCompleted();
+            }
+        }
+    }
+
+    private void openControllerForDevice(UsbDevice device) {
+        if (hasActiveControllerFor(device)) {
+            return;
+        }
+
+        boolean bindAllUsb = UsbRumbleManager.getBindUsbDevice();
+        if (!shouldClaimDevice(device, bindAllUsb)) {
+            return;
+        }
+
+        UsbDeviceConnection connection = usbManager.openDevice(device);
+        if (connection == null) {
+            Log.d("UsbDriverService", "Unable to open USB device: " + device.getDeviceName());
+            return;
+        }
+
+        AbstractController controller;
+
+        if (XboxOneController.canClaimDevice(device)) {
+            Log.d("UsbDriverService", "XboxOneController");
+            UsbRumbleManager.setUsbController("XboxOneController");
+            controller = new XboxOneController(device, connection, nextDeviceId++, this);
+        }
+        else if (Xbox360Controller.canClaimDevice(device)) {
+            Log.d("UsbDriverService", "Xbox360Controller");
+            UsbRumbleManager.setUsbController("Xbox360Controller");
+            controller = new Xbox360Controller(device, connection, nextDeviceId++, this);
+        }
+        else if (Xbox360WirelessDongle.canClaimDevice(device)) {
+            Log.d("UsbDriverService", "Xbox360WirelessDongle");
+            UsbRumbleManager.setUsbController("Xbox360WirelessDongle");
+            controller = new Xbox360WirelessDongle(device, connection, nextDeviceId++, this);
+        }
+        else if (DualSenseController.canClaimDevice(device)) {
+            Log.d("UsbDriverService", "DualSenseController");
+            UsbRumbleManager.setUsbController("DualSenseController");
+            controller = new DualSenseController(device, connection, nextDeviceId++, this);
+        }
+        else {
+            connection.close();
+            return;
+        }
+
+        if (!controller.start()) {
+            connection.close();
+            return;
+        }
+
+        UsbRumbleManager.setHasValidUsbDevice(true);
+        controllers.add(controller);
     }
 
     public static boolean isRecognizedInputDevice(UsbDevice device) {
@@ -329,6 +456,7 @@ public class UsbDriverService extends Service implements UsbDriverListener {
         // Register for USB attach broadcasts and permission completions
         IntentFilter filter = new IntentFilter();
         filter.addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED);
+        filter.addAction(UsbManager.ACTION_USB_DEVICE_DETACHED);
         filter.addAction(ACTION_USB_PERMISSION);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             registerReceiver(receiver, filter, RECEIVER_NOT_EXPORTED);
@@ -350,8 +478,7 @@ public class UsbDriverService extends Service implements UsbDriverListener {
         for (UsbDevice dev : usbManager.getDeviceList().values()) {
             Log.d("UsbDriverService", "shouldClaimDevice2: " + shouldClaimDevice(dev, bindAllUsb));
             if (shouldClaimDevice(dev, bindAllUsb)) {
-                // Start the process of claiming this device
-                handleUsbDeviceState(dev);
+                handleUsbDeviceState(dev, false);
             }
         }
     }

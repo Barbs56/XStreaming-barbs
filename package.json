@@ -1,6 +1,6 @@
 {
   "name": "xstreaming",
-  "version": "2.9.0-barbs",
+  "version": "2.10.1-barbs",
   "private": true,
   "scripts": {
     "android": "react-native run-android --variant devDebug --appId com.dev.xstreaming",
